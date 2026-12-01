@@ -26,7 +26,7 @@ ISCC /DSourceDir=C:\build\age-gui build\installer.iss
 
 インストーラーの Inno Setup `AppId` は `cc.amgr.apps.age-gui`。これは将来 MSIX を利用する場合の Windows パッケージ ID とは別の設定である。開発版の旧 GUID を使うインストーラーを既に導入した場合は、この変更を上書きアップグレードと認識できないため、旧版を先にアンインストールする。
 
-GitHub Actions の Windows ワークフローは、テストとインストーラーのビルドが成功した場合に `age-gui-windows-amd64` アーティファクトをアップロードする。ワークフロー自体の Windows 上での実行結果は未確認。
+GitHub Actions の `Build Windows Installer` ワークフローは、テストとインストーラーのビルドが成功した場合に `age-gui-windows-amd64` アーティファクトをアップロードする。実行結果の Summary にあるダウンロードリンクから ZIP を取得できる（GitHub にログインが必要）。ZIP には `age-gui-setup.exe` と `amgr-development.cer` が入る。
 
 ごみ箱の実移動テスト `TestMoveToRecycleIntegration` は `AGE_GUI_TEST_RECYCLE=1` を設定した Windows の対話可能なテストアカウントで別途実行する。GitHub-hosted Windows runner 上ではシェルからごみ箱移動の確認を受け取れず失敗したため、自動ビルドでは有効化していない。移動未確認時に元ファイルを残す失敗処理は維持している。
 

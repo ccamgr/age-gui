@@ -1,4 +1,4 @@
-name: Windows verification
+name: Build Windows Installer
 on:
   push:
   pull_request:
@@ -69,6 +69,7 @@ jobs:
           Copy-Item -LiteralPath (Join-Path $target 'amgr-development.cer') -Destination $installerOutput
       - name: Upload installer
         if: github.event_name != 'pull_request'
+        id: upload_installer
         uses: actions/upload-artifact@v4
         with:
           name: age-gui-windows-amd64
@@ -76,6 +77,17 @@ jobs:
             ${{ runner.temp }}\age-gui-installer\age-gui-setup.exe
             ${{ runner.temp }}\age-gui-installer\amgr-development.cer
           if-no-files-found: error
+      - name: Add download link to summary
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          ARTIFACT_URL: ${{ steps.upload_installer.outputs.artifact-url }}
+        run: |
+          if (-not $env:ARTIFACT_URL) { throw 'Artifact download URL is missing' }
+          '## Windows インストーラー' >> $env:GITHUB_STEP_SUMMARY
+          '' >> $env:GITHUB_STEP_SUMMARY
+          "[インストーラーと公開証明書をダウンロード（ZIP）]($env:ARTIFACT_URL)" >> $env:GITHUB_STEP_SUMMARY
+          'ZIP の内容: `age-gui-setup.exe`、`amgr-development.cer`。ダウンロードには GitHub へのログインが必要です。' >> $env:GITHUB_STEP_SUMMARY
       - name: Check for a newer age release
         if: github.event_name == 'schedule'
         shell: pwsh
