@@ -42,15 +42,15 @@ try {
     $shellObject = Join-Path $output 'age-shell.obj'
     $shellTest = Join-Path $output 'age-shell-test.exe'
     $testObject = Join-Path $output 'age-shell-test.obj'
-    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT (Join-Path $root 'shell-extension/age_shell_test.cpp') "/Fo$testObject" "/Fe$shellTest" /link ole32.lib shell32.lib uuid.lib
+    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT (Join-Path $root 'shell-extension/age_shell_test.cpp') "/Fo$testObject" "/Fe$shellTest" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Explorer extension test build failed' }
     & $shellTest
     if ($LASTEXITCODE -ne 0) { throw 'Explorer extension tests failed' }
-    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_shell.cpp') "/Fo$shellObject" "/Fe$shellDLL" /link ole32.lib shell32.lib uuid.lib
+    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_shell.cpp') "/Fo$shellObject" "/Fe$shellDLL" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Explorer extension build failed' }
-    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_modern.cpp') "/Fo$(Join-Path $output 'age-modern.obj')" "/Fe$(Join-Path $output 'age-modern.dll')" /link ole32.lib shell32.lib uuid.lib
+    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_modern.cpp') "/Fo$(Join-Path $output 'age-modern.obj')" "/Fe$(Join-Path $output 'age-modern.dll')" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Modern Explorer extension build failed' }
-    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT (Join-Path $root 'shell-extension/age_modern_test.cpp') "/Fo$(Join-Path $output 'age-modern-test.obj')" "/Fe$(Join-Path $output 'age-modern-test.exe')" /link ole32.lib shell32.lib uuid.lib
+    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT (Join-Path $root 'shell-extension/age_modern_test.cpp') "/Fo$(Join-Path $output 'age-modern-test.obj')" "/Fe$(Join-Path $output 'age-modern-test.exe')" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Modern Explorer extension test build failed' }
     & (Join-Path $output 'age-modern-test.exe')
     if ($LASTEXITCODE -ne 0) { throw 'Modern Explorer extension tests failed' }
