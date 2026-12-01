@@ -29,7 +29,6 @@ jobs:
       - name: Verify official age and test the application
         shell: pwsh
         env:
-          AGE_GUI_TEST_RECYCLE: '1'
           AGE_GUI_TEST_CONSOLE: '1'
           AMGR_DEV_SIGNING_PFX_BASE64: ${{ github.event_name != 'pull_request' && secrets.AMGR_DEV_SIGNING_PFX_BASE64 || '' }}
           AMGR_DEV_SIGNING_PFX_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.AMGR_DEV_SIGNING_PFX_PASSWORD || '' }}

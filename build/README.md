@@ -28,6 +28,8 @@ ISCC /DSourceDir=C:\build\age-gui build\installer.iss
 
 GitHub Actions の Windows ワークフローは、テストとインストーラーのビルドが成功した場合に `age-gui-windows-amd64` アーティファクトをアップロードする。ワークフロー自体の Windows 上での実行結果は未確認。
 
+ごみ箱の実移動テスト `TestMoveToRecycleIntegration` は `AGE_GUI_TEST_RECYCLE=1` を設定した Windows の対話可能なテストアカウントで別途実行する。GitHub-hosted Windows runner 上ではシェルからごみ箱移動の確認を受け取れず失敗したため、自動ビルドでは有効化していない。移動未確認時に元ファイルを残す失敗処理は維持している。
+
 開発用 sparse package は固定の証明書で署名する。証明書はリポジトリに置かず、パスワード付き PFX とそのパスワードは GitHub Actions Secrets の `AMGR_DEV_SIGNING_PFX_BASE64`（PFX の Base64）と `AMGR_DEV_SIGNING_PFX_PASSWORD`、公開証明書は Actions Variables の `AMGR_DEV_SIGNING_CERT_BASE64`（CER の Base64）に登録する。ビルド時に公開証明書と PFX が一致することを確認する。秘密鍵は成果物やリポジトリに含めない。外部からの PR を含むすべての PR では署名とインストーラー生成を行わず、テストのみ実行する。署名付き成果物を作るワークフローでは設定がなければ失敗する。CI の MSIX バージョンは実行番号・試行回数から生成し、ローカルでは `-PackageVersion` で更新時に増加する値を明示する。パッケージの生成・署名と Windows での登録は未検証。
 
 証明書の発行者名は `CN=cc.amgr.development` で、複数の開発アプリで共用できる。各アプリは別のパッケージ名を使用し、MSIX マニフェストの Publisher はこの証明書の Subject と一致させる。共通鍵が漏れた場合は利用している開発アプリすべてに影響するため、Secrets を使えるリポジトリと利用者を限定する。
