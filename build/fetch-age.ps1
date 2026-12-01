@@ -14,6 +14,7 @@ Set-StrictMode -Version Latest
 $version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'age-version.txt')).Trim()
 if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid pinned age version' }
 $keys = Join-Path $PSScriptRoot 'age-sigsum-keys.pub'
+$policy = Join-Path $PSScriptRoot 'age-sigsum-policy.txt'
 $name = "age-$version-windows-$Architecture.zip"
 $base = "https://github.com/FiloSottile/age/releases/download/$version"
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('age-gui-fetch-' + [guid]::NewGuid().ToString('N'))
@@ -29,7 +30,7 @@ try {
     $start.FileName = (Get-Command $Verifier -ErrorAction Stop).Source
     $start.UseShellExecute = $false
     $start.RedirectStandardInput = $true
-    foreach ($arg in @('-k', $keys, '-P', 'sigsum-generic-2025-1', $proof)) { $start.ArgumentList.Add($arg) }
+    foreach ($arg in @('-k', $keys, '-p', $policy, $proof)) { $start.ArgumentList.Add($arg) }
     $process = [Diagnostics.Process]::Start($start)
     $inputFile = [IO.File]::OpenRead($archive)
     $pipeError = $null

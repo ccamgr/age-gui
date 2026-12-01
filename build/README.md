@@ -1,6 +1,6 @@
 # 同梱 age の取得
 
-`fetch-age.ps1` は PowerShell 7 と `sigsum-verify` を使用する。公式の [Sigsum 手順](https://github.com/FiloSottile/age/blob/main/SIGSUM.md)に記載された信頼鍵を `age-sigsum-keys.pub` に固定している。キー変更は公式情報を別途確認してレビューする。
+`fetch-age.ps1` は PowerShell 7 と `sigsum-verify` を使用する。公式の [Sigsum 手順](https://github.com/FiloSottile/age/blob/main/SIGSUM.md)に記載された信頼鍵を `age-sigsum-keys.pub` に固定している。Sigsum v0.13.1 同梱の `sigsum-generic-2025-1` ポリシーを `age-sigsum-policy.txt` に固定し、Windows での組み込みポリシー読み込み問題を回避する。キーやポリシーの変更は公式情報を別途確認してレビューする。
 
 ```powershell
 ./build/fetch-age.ps1 -Architecture amd64 -Destination ./dist/age
