@@ -14,6 +14,14 @@
 #include <string>
 #include <vector>
 
+#ifdef _MSC_VER
+#pragma comment(linker, "/EXPORT:DllGetClassObject")
+#pragma comment(linker, "/EXPORT:DllCanUnloadNow")
+#define AGE_COM_API STDAPI
+#else
+#define AGE_COM_API extern "C" __declspec(dllexport) HRESULT WINAPI
+#endif
+
 // {D763090D-1679-48E0-ABF7-8762E48EC83D}
 static const CLSID CLSID_AgeGui = {0xd763090d, 0x1679, 0x48e0, {0xab, 0xf7, 0x87, 0x62, 0xe4, 0x8e, 0xc8, 0x3d}};
 static HMODULE module_handle;
@@ -164,11 +172,11 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
     return TRUE;
 }
 #ifndef AGE_MODERN_EXTENSION
-extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
+AGE_COM_API DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
     if (clsid != CLSID_AgeGui) return CLASS_E_CLASSNOTAVAILABLE;
     auto* factory = new (std::nothrow) Factory();
     if (!factory) return E_OUTOFMEMORY;
     HRESULT hr = factory->QueryInterface(iid, out); factory->Release(); return hr;
 }
-extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() { return server_locks.load() == 0 ? S_OK : S_FALSE; }
+AGE_COM_API DllCanUnloadNow() { return server_locks.load() == 0 ? S_OK : S_FALSE; }
 #endif

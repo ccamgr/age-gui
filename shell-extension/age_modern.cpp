@@ -111,10 +111,10 @@ public:
     HRESULT STDMETHODCALLTYPE LockServer(BOOL lock) override { if (lock) ++server_locks; else --server_locks; return S_OK; }
 };
 
-extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
+AGE_COM_API DllGetClassObject(REFCLSID clsid, REFIID iid, void** out) {
     if (clsid != CLSID_AgeEncrypt && clsid != CLSID_AgeDecrypt) return CLASS_E_CLASSNOTAVAILABLE;
     auto* factory = new (std::nothrow) ModernFactory(clsid == CLSID_AgeDecrypt);
     if (!factory) return E_OUTOFMEMORY;
     HRESULT hr = factory->QueryInterface(iid, out); factory->Release(); return hr;
 }
-extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() { return server_locks.load() == 0 ? S_OK : S_FALSE; }
+AGE_COM_API DllCanUnloadNow() { return server_locks.load() == 0 ? S_OK : S_FALSE; }
