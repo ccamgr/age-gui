@@ -1,0 +1,88 @@
+name: Windows verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 8 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Sigsum verifier
+        shell: pwsh
+        run: |
+          go install sigsum.org/sigsum-go/cmd/sigsum-verify@v0.13.1
+          if ($LASTEXITCODE -ne 0) { throw 'sigsum-verify installation failed' }
+      - name: Verify official age and test the application
+        shell: pwsh
+        env:
+          AGE_GUI_TEST_RECYCLE: '1'
+          AGE_GUI_TEST_CONSOLE: '1'
+          AMGR_DEV_SIGNING_PFX_BASE64: ${{ github.event_name != 'pull_request' && secrets.AMGR_DEV_SIGNING_PFX_BASE64 || '' }}
+          AMGR_DEV_SIGNING_PFX_PASSWORD: ${{ github.event_name != 'pull_request' && secrets.AMGR_DEV_SIGNING_PFX_PASSWORD || '' }}
+          AMGR_DEV_SIGNING_CERT_BASE64: ${{ vars.AMGR_DEV_SIGNING_CERT_BASE64 }}
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'age-gui-package'
+          $verifier = Join-Path (go env GOPATH) 'bin\sigsum-verify.exe'
+          if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
+            ./build/package.ps1 -OutputDirectory $target -SigsumVerifier $verifier -SkipSigning
+          } else {
+            if (-not $env:AMGR_DEV_SIGNING_PFX_BASE64 -or -not $env:AMGR_DEV_SIGNING_PFX_PASSWORD -or -not $env:AMGR_DEV_SIGNING_CERT_BASE64) { throw 'Configure the development signing secrets and public certificate variable before producing artifacts' }
+            $pfx = Join-Path $env:RUNNER_TEMP 'amgr-development.pfx'
+            $publicCert = Join-Path $env:RUNNER_TEMP 'amgr-development.cer'
+            try {
+              [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:AMGR_DEV_SIGNING_PFX_BASE64))
+              [IO.File]::WriteAllBytes($publicCert, [Convert]::FromBase64String($env:AMGR_DEV_SIGNING_CERT_BASE64))
+              $password = ConvertTo-SecureString $env:AMGR_DEV_SIGNING_PFX_PASSWORD -AsPlainText -Force
+              $run = [long]$env:GITHUB_RUN_NUMBER
+              $attempt = [long]$env:GITHUB_RUN_ATTEMPT
+              $version = '1.{0}.{1}.{2}' -f [math]::Floor($run / 65536), ($run % 65536), $attempt
+              ./build/package.ps1 -OutputDirectory $target -SigsumVerifier $verifier -PfxPath $pfx -PfxPassword $password -PublicCertPath $publicCert -PackageVersion $version
+            } finally {
+              Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
+              Remove-Item -LiteralPath $publicCert -Force -ErrorAction SilentlyContinue
+            }
+          }
+      - name: Compile installer
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path -LiteralPath $compiler)) { throw 'Inno Setup compiler not found on runner' }
+          $target = Join-Path $env:RUNNER_TEMP 'age-gui-package'
+          $installerOutput = Join-Path $env:RUNNER_TEMP 'age-gui-installer'
+          New-Item -ItemType Directory -Path $installerOutput | Out-Null
+          & $compiler "/DSourceDir=$target" "/O$installerOutput" build/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed' }
+          Copy-Item -LiteralPath (Join-Path $target 'amgr-development.cer') -Destination $installerOutput
+      - name: Upload installer
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: age-gui-windows-amd64
+          path: |
+            ${{ runner.temp }}\age-gui-installer\age-gui-setup.exe
+            ${{ runner.temp }}\age-gui-installer\amgr-development.cer
+          if-no-files-found: error
+      - name: Check for a newer age release
+        if: github.event_name == 'schedule'
+        shell: pwsh
+        run: |
+          $pinned = (Get-Content -Raw build/age-version.txt).Trim()
+          $latest = (Invoke-RestMethod -Headers @{ 'User-Agent' = 'age-gui-ci'; 'Authorization' = "Bearer $env:GH_TOKEN" } -Uri 'https://api.github.com/repos/FiloSottile/age/releases/latest').tag_name
+          if ($latest -ne $pinned) { throw "New age release available: $latest (pinned: $pinned). Review and test an update." }
+        env:
+          GH_TOKEN: ${{ github.token }}

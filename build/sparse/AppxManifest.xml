@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+ xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
+ xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
+ <Identity Name="cc.amgr.apps.age-gui" Publisher="CN=cc.amgr.development" Version="1.0.0.0" ProcessorArchitecture="x64" />
+ <Properties><DisplayName>age GUI</DisplayName><PublisherDisplayName>age GUI development</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo><uap10:AllowExternalContent>true</uap10:AllowExternalContent></Properties>
+ <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
+ <Resources><Resource Language="ja-JP" /></Resources>
+ <Applications><Application Id="AgeGui" Executable="age-gui.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+  <uap:VisualElements AppListEntry="none" DisplayName="age GUI" Description="age GUI" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png" />
+  <Extensions>
+   <com:Extension Category="windows.comServer"><com:ComServer><com:SurrogateServer DisplayName="age GUI commands">
+    <com:Class Id="893AF702-31BB-4938-9D3D-53D4EC7BFD75" Path="age-modern.dll" ThreadingModel="STA" />
+    <com:Class Id="EE698455-39AF-4C06-8D10-78DDD4BD3E4B" Path="age-modern.dll" ThreadingModel="STA" />
+   </com:SurrogateServer></com:ComServer></com:Extension>
+   <desktop4:Extension Category="windows.fileExplorerContextMenus"><desktop4:FileExplorerContextMenus>
+    <desktop5:ItemType Type="*"><desktop5:Verb Id="AgeEncryptFile" Clsid="893AF702-31BB-4938-9D3D-53D4EC7BFD75" /><desktop5:Verb Id="AgeDecryptFile" Clsid="EE698455-39AF-4C06-8D10-78DDD4BD3E4B" /></desktop5:ItemType>
+    <desktop5:ItemType Type="Directory"><desktop5:Verb Id="AgeEncryptDirectory" Clsid="893AF702-31BB-4938-9D3D-53D4EC7BFD75" /></desktop5:ItemType>
+   </desktop4:FileExplorerContextMenus></desktop4:Extension>
+  </Extensions>
+ </Application></Applications>
+ <Capabilities><rescap:Capability Name="runFullTrust" /><rescap:Capability Name="unvirtualizedResources" /></Capabilities>
+</Package>
