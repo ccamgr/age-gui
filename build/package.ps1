@@ -5,7 +5,8 @@ param(
     [securestring] $PfxPassword,
     [string] $PublicCertPath,
     [string] $PackageVersion = '1.0.0.0',
-    [switch] $SkipSigning
+    [switch] $SkipSigning,
+    [switch] $SkipGuiIntegration
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -27,14 +28,16 @@ try {
     if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid pinned age version' }
     & go build -buildvcs=false -ldflags "-H=windowsgui -X=main.ageVersion=$version" -o (Join-Path $output 'age-gui.exe') ./cmd/age-gui
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
-    $oldGui = $env:AGE_GUI_TEST_GUI
-    $oldAge = $env:AGE_GUI_TEST_AGE
-    try {
-        $env:AGE_GUI_TEST_GUI = Join-Path $output 'age-gui.exe'
-        $env:AGE_GUI_TEST_AGE = Join-Path $output 'age.exe'
-        & go test -count=1 ./cmd/age-gui
-        if ($LASTEXITCODE -ne 0) { throw 'GUI integration test failed' }
-    } finally { $env:AGE_GUI_TEST_GUI = $oldGui; $env:AGE_GUI_TEST_AGE = $oldAge }
+    if (-not $SkipGuiIntegration) {
+        $oldGui = $env:AGE_GUI_TEST_GUI
+        $oldAge = $env:AGE_GUI_TEST_AGE
+        try {
+            $env:AGE_GUI_TEST_GUI = Join-Path $output 'age-gui.exe'
+            $env:AGE_GUI_TEST_AGE = Join-Path $output 'age.exe'
+            & go test -count=1 ./cmd/age-gui
+            if ($LASTEXITCODE -ne 0) { throw 'GUI integration test failed' }
+        } finally { $env:AGE_GUI_TEST_GUI = $oldGui; $env:AGE_GUI_TEST_AGE = $oldAge }
+    }
     $shellDLL = Join-Path $output 'age-shell.dll'
     $shellObject = Join-Path $output 'age-shell.obj'
     $shellTest = Join-Path $output 'age-shell-test.exe'
