@@ -22,9 +22,9 @@ $password = Read-Host 'PFX password' -AsSecureString
 ISCC /DSourceDir=C:\build\age-gui build\installer.iss
 ```
 
-`package.ps1` は検証済み age と GUI、手動解除手順を含む README、第三者ライセンスを配置する。テストは `build/test.ps1` で別途実行する。インストールはユーザー単位のみで、操作ユーザーの右クリック登録を選択できる。旧マシン全体版を検出した場合は移行手順を案内して停止する。旧共有版の登録解除は削除前に各利用者が行う。インストール・登録・解除・アップグレードの Windows 実機検証が必要。
+`package.ps1` は検証済み age と GUI、手動解除手順を含む README、第三者ライセンスを配置する。テストは `build/test.ps1` で別途実行する。インストールはユーザー単位のみで、操作ユーザーの右クリック登録を選択できる。インストール・登録・解除・アップグレードの Windows 実機検証が必要。
 
-インストーラーの Inno Setup `AppId` は `cc.amgr.apps.age-gui`。これは将来 MSIX を利用する場合の Windows パッケージ ID とは別の設定である。開発版の旧 GUID を使うインストーラーを既に導入した場合は、この変更を上書きアップグレードと認識できないため、旧版を先にアンインストールする。
+インストーラーの Inno Setup `AppId` は `cc.amgr.apps.age-gui`。これは将来 MSIX を利用する場合の Windows パッケージ ID とは別の設定である。
 
 GitHub Actions の `Test Windows` は push と pull request でテストを実行する。配布物を作成する `Build Windows Installer` は Actions 画面から手動実行し、インストーラーのビルドと再インストール検証が成功した場合に `age-gui-windows-amd64` アーティファクトをアップロードする。実行結果の Summary にあるダウンロードリンクから ZIP を取得できる（GitHub にログインが必要）。ZIP には `age-gui-setup.exe` と `amgr-development.cer` が入る。
 

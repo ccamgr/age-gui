@@ -41,14 +41,6 @@ var
   PreviouslyRegistered: Boolean;
   InstallComplete: Boolean;
 
-function InitializeSetup(): Boolean;
-begin
-  Result := not RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\cc.amgr.apps.age-gui_is1')
-    and not RegKeyExists(HKLM32, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\cc.amgr.apps.age-gui_is1');
-  if not Result then
-    MsgBox('マシン全体にインストールされた旧版が見つかりました。各ユーザーの右クリックメニューを解除してから旧版をアンインストールし、再度インストールしてください。', mbError, MB_OK);
-end;
-
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   ExitCode: Integer;
