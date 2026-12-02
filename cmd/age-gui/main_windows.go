@@ -228,6 +228,7 @@ func main() {
 			})
 			clear(identity)
 			var deletionMessages []string
+			deletionFailed := false
 			if deleteRequested {
 				var candidates []job.Result
 				for _, r := range results {
@@ -241,32 +242,29 @@ func main() {
 							deletionMessages = append(deletionMessages, "削除するファイルはありません："+r.Item.Input)
 						}
 					} else if r.Status == job.Succeeded {
+						deletionFailed = true
 						deletionMessages = append(deletionMessages, "削除対象外（通常ファイルとして確認できません）："+r.Item.Input)
 					}
 				}
-				confirmed := false
-				if len(candidates) > 0 && ctx.Err() == nil {
-					runOnUIAndWait(window, func() { confirmed = confirmDeletion(window, candidates, permanent) })
-				}
-				if confirmed {
-					for _, r := range candidates {
-						if ctx.Err() != nil {
-							deletionMessages = append(deletionMessages, "削除を中止："+r.Item.Input)
-							continue
-						}
-						var removeErr error
-						if permanent {
-							removeErr = job.DeletePermanent(r)
-						} else {
-							removeErr = job.MoveToRecycle(r)
-						}
-						if removeErr != nil {
-							deletionMessages = append(deletionMessages, "削除失敗（"+job.Diagnostic(removeErr)+"）："+r.Item.Input)
-						} else if permanent {
-							deletionMessages = append(deletionMessages, "完全削除："+r.Item.Input)
-						} else {
-							deletionMessages = append(deletionMessages, "ごみ箱へ移動："+r.Item.Input)
-						}
+				for _, r := range candidates {
+					if ctx.Err() != nil {
+						deletionFailed = true
+						deletionMessages = append(deletionMessages, "削除を中止："+r.Item.Input)
+						continue
+					}
+					var removeErr error
+					if permanent {
+						removeErr = job.DeletePermanent(r)
+					} else {
+						removeErr = job.MoveToRecycle(r)
+					}
+					if removeErr != nil {
+						deletionFailed = true
+						deletionMessages = append(deletionMessages, "削除失敗（"+job.Diagnostic(removeErr)+"）："+r.Item.Input)
+					} else if permanent {
+						deletionMessages = append(deletionMessages, "完全削除："+r.Item.Input)
+					} else {
+						deletionMessages = append(deletionMessages, "ごみ箱へ移動："+r.Item.Input)
 					}
 				}
 			}
@@ -304,7 +302,7 @@ func main() {
 				_ = details.SetText(strings.Join(lines, "\r\n"))
 				if explorer {
 					icon := walk.MsgBoxIconInformation
-					if failed > 0 || skipped > 0 || cancelled > 0 || pending > 0 || planningError != "" || len(deletionMessages) > 0 {
+					if failed > 0 || skipped > 0 || cancelled > 0 || pending > 0 || planningError != "" || deletionFailed {
 						icon = walk.MsgBoxIconWarning
 					}
 					walk.MsgBox(nil, "処理結果", status.Text()+"\n\n"+strings.Join(lines, "\n"), icon)
