@@ -37,7 +37,7 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'age-gui-package'
           $verifier = Join-Path (go env GOPATH) 'bin\sigsum-verify.exe'
           if ($env:GITHUB_EVENT_NAME -eq 'pull_request') {
-            ./build/package.ps1 -OutputDirectory $target -SigsumVerifier $verifier -SkipSigning -SkipGuiIntegration
+            ./build/package.ps1 -OutputDirectory $target -SigsumVerifier $verifier -SkipSigning
           } else {
             if (-not $env:AMGR_DEV_SIGNING_PFX_BASE64 -or -not $env:AMGR_DEV_SIGNING_PFX_PASSWORD -or -not $env:AMGR_DEV_SIGNING_CERT_BASE64) { throw 'Configure the development signing secrets and public certificate variable before producing artifacts' }
             $pfx = Join-Path $env:RUNNER_TEMP 'amgr-development.pfx'
@@ -49,7 +49,7 @@ jobs:
               $run = [long]$env:GITHUB_RUN_NUMBER
               $attempt = [long]$env:GITHUB_RUN_ATTEMPT
               $version = '1.{0}.{1}.{2}' -f [math]::Floor($run / 65536), ($run % 65536), $attempt
-              ./build/package.ps1 -OutputDirectory $target -SigsumVerifier $verifier -PfxPath $pfx -PfxPassword $password -PublicCertPath $publicCert -PackageVersion $version -SkipGuiIntegration
+              ./build/package.ps1 -OutputDirectory $target -SigsumVerifier $verifier -PfxPath $pfx -PfxPassword $password -PublicCertPath $publicCert -PackageVersion $version
             } finally {
               Remove-Item -LiteralPath $pfx -Force -ErrorAction SilentlyContinue
               Remove-Item -LiteralPath $publicCert -Force -ErrorAction SilentlyContinue

@@ -341,6 +341,7 @@ func main() {
 		},
 	}
 	if err := mainWindow.Create(); err != nil {
+		walk.MsgBox(nil, "age GUI 起動エラー", "画面を作成できませんでした。\n\n"+err.Error(), walk.MsgBoxIconError)
 		return
 	}
 	window.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {

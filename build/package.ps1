@@ -28,6 +28,12 @@ try {
     if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid pinned age version' }
     & go build -buildvcs=false -ldflags "-H=windowsgui -X=main.ageVersion=$version" -o (Join-Path $output 'age-gui.exe') ./cmd/age-gui
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    $oldGui = $env:AGE_GUI_TEST_GUI
+    try {
+        $env:AGE_GUI_TEST_GUI = Join-Path $output 'age-gui.exe'
+        & go test -count=1 -run '^TestExecutableManifest$' ./cmd/age-gui
+        if ($LASTEXITCODE -ne 0) { throw 'Executable manifest check failed' }
+    } finally { $env:AGE_GUI_TEST_GUI = $oldGui }
     if (-not $SkipGuiIntegration) {
         $oldGui = $env:AGE_GUI_TEST_GUI
         $oldAge = $env:AGE_GUI_TEST_AGE
