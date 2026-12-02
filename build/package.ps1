@@ -31,6 +31,8 @@ try {
     if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid pinned age version' }
     & go build -buildvcs=false -ldflags "-H=windowsgui -X=main.ageVersion=$version -X=age-gui/internal/shellmenu.ShellDLLName=$shellName" -o (Join-Path $output 'age-gui.exe') ./cmd/age-gui
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    & go build -buildvcs=false -ldflags '-H=windowsgui' -o (Join-Path $output 'age-upgrade-helper.exe') ./cmd/age-upgrade-helper
+    if ($LASTEXITCODE -ne 0) { throw 'Upgrade helper build failed' }
     $oldGui = $env:AGE_GUI_TEST_GUI
     try {
         $env:AGE_GUI_TEST_GUI = Join-Path $output 'age-gui.exe'

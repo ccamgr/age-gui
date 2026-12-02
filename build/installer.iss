@@ -18,6 +18,8 @@ OutputBaseFilename=age-gui-setup
 UninstallDisplayIcon={app}\age-gui.exe
 
 [Files]
+Source: "{#SourceDir}\age-upgrade-helper.exe"; Flags: dontcopy
+Source: "{#SourceDir}\age-modern-menu.ps1"; Flags: dontcopy
 Source: "{#SourceDir}\age-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\age.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\age-shell-*.dll"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsrestartdelete
@@ -36,7 +38,33 @@ Name: "{autoprograms}\age GUI"; Filename: "{app}\age-gui.exe"
 Name: contextmenu; Description: "現在のユーザーに右クリックメニューを登録する"; Flags: unchecked
 
 [Run]
-Filename: "{app}\age-gui.exe"; Parameters: "--register-menu"; Tasks: contextmenu; Flags: runasoriginaluser waituntilterminated
+Filename: "{app}\age-gui.exe"; Parameters: "--register-menu"; Check: ShouldRegisterMenu; Flags: runasoriginaluser waituntilterminated
 
 [UninstallRun]
 Filename: "{app}\age-gui.exe"; Parameters: "--unregister-menu"; Flags: waituntilterminated
+
+[Code]
+var
+  PreviouslyRegistered: Boolean;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ExitCode: Integer;
+  Params: String;
+begin
+  Result := '';
+  ExtractTemporaryFile('age-upgrade-helper.exe');
+  ExtractTemporaryFile('age-modern-menu.ps1');
+  Params := '"' + ExpandConstant('{tmp}\age-modern-menu.ps1') + '" "' + ExpandConstant('{app}') + '"';
+  if not ExecAsOriginalUser(ExpandConstant('{tmp}\age-upgrade-helper.exe'), Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+    Result := '既存の右クリックメニューを確認できませんでした。インストールを中止します。'
+  else if (ExitCode <> 0) and (ExitCode <> 2) then
+    Result := '既存の右クリックメニューを解除できませんでした。インストールを中止します。'
+  else
+    PreviouslyRegistered := ExitCode = 2;
+end;
+
+function ShouldRegisterMenu: Boolean;
+begin
+  Result := PreviouslyRegistered or WizardIsTaskSelected('contextmenu');
+end;

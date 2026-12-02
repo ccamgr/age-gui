@@ -138,7 +138,30 @@ func Unregister() error {
 
 func modernMenu(executable, operation string) error {
 	dir := filepath.Dir(executable)
-	script := filepath.Join(dir, "age-modern-menu.ps1")
+	return modernMenuAt(filepath.Join(dir, "age-modern-menu.ps1"), dir, operation)
+}
+
+// PrepareUpgrade removes this user's registrations using the new installer’s
+// script, before any files in the existing installation are replaced.
+func PrepareUpgrade(script, dir string) (bool, error) {
+	registered := false
+	paths := append(append([]string(nil), extensionPaths...), entries[0].path, entries[1].path, entries[2].path)
+	for _, path := range paths {
+		key, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return false, err
+		}
+		key.Close()
+		registered = true
+	}
+	err := modernMenuAt(script, dir, "unregister")
+	return registered, errors.Join(err, unregisterExtension(registry.CURRENT_USER, classPath, extensionPaths), unregister(registry.CURRENT_USER, entries))
+}
+
+func modernMenuAt(script, dir, operation string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Operation", operation, "-InstallDirectory", dir)
