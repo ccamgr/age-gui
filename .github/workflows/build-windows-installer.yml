@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  build-windows-installer:
+    name: Build and verify Windows installer
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
