@@ -50,7 +50,25 @@ public:
         if (!*title) return E_OUTOFMEMORY;
         memcpy(*title, text, bytes); return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override { if (icon) *icon = nullptr; return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*, LPWSTR* icon) override {
+        if (!icon) return E_POINTER;
+        *icon = nullptr;
+        try {
+            std::vector<wchar_t> module(32768);
+            DWORD n = GetModuleFileNameW(module_handle, module.data(), static_cast<DWORD>(module.size()));
+            if (!n || n >= module.size()) return E_FAIL;
+            std::wstring path(module.data(), n);
+            size_t slash = path.find_last_of(L"\\/");
+            if (slash == std::wstring::npos) return E_FAIL;
+            path.resize(slash + 1);
+            path += L"age-gui.exe,0";
+            size_t bytes = (path.size() + 1) * sizeof(wchar_t);
+            *icon = static_cast<LPWSTR>(CoTaskMemAlloc(bytes));
+            if (!*icon) return E_OUTOFMEMORY;
+            memcpy(*icon, path.c_str(), bytes);
+            return S_OK;
+        } catch (...) { return E_OUTOFMEMORY; }
+    }
     HRESULT STDMETHODCALLTYPE GetToolTip(IShellItemArray*, LPWSTR* tip) override { if (tip) *tip = nullptr; return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE GetCanonicalName(GUID* guid) override { if (!guid) return E_POINTER; *guid = decrypt_ ? CLSID_AgeDecrypt : CLSID_AgeEncrypt; return S_OK; }
     HRESULT STDMETHODCALLTYPE GetState(IShellItemArray* selection, BOOL, EXPCMDSTATE* state) override {

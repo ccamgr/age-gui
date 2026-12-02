@@ -10,8 +10,10 @@ import (
 	"age-gui/internal/config"
 	"age-gui/internal/job"
 	"age-gui/internal/shellmenu"
+	"errors"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	"golang.org/x/sys/windows"
 )
 
 // Set by the verified distribution build.
@@ -47,6 +49,28 @@ func main() {
 		}
 		return
 	}
+	explorerLaunch := len(os.Args) >= 3 && (os.Args[1] == "--encrypt" || os.Args[1] == "--decrypt")
+	pipeName, security, err := instanceAddress()
+	if err != nil {
+		walk.MsgBox(nil, "age GUI", "起動状態を確認できません。", walk.MsgBoxIconError)
+		return
+	}
+	name, _ := windows.UTF16PtrFromString(`Local\` + strings.TrimPrefix(pipeName, `\\.\pipe\`))
+	mutex, err := windows.CreateMutex(nil, false, name)
+	if mutex != 0 {
+		defer windows.CloseHandle(mutex)
+	}
+	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
+		if err := forwardLaunch(pipeName, os.Args[1:]); err != nil {
+			walk.MsgBox(nil, "age GUI", "起動中のアプリに接続できません。", walk.MsgBoxIconError)
+		}
+		return
+	}
+	if err != nil {
+		walk.MsgBox(nil, "age GUI", "起動状態を確認できません。", walk.MsgBoxIconError)
+		return
+	}
+
 	var window *walk.MainWindow
 	var targets *walk.TextEdit
 	var details *walk.TextEdit
@@ -55,6 +79,16 @@ func main() {
 	var outputDir *walk.LineEdit
 	var status *walk.Label
 	var paths []string
+	interactive := !explorerLaunch
+	settingsPath, settingsErr := config.Path()
+	settings := config.Settings{Version: 1}
+	if settingsErr == nil {
+		settings, settingsErr = config.Load(settingsPath)
+	}
+	if settingsErr != nil {
+		walk.MsgBox(nil, "設定エラー", "設定を読み込めません。", walk.MsgBoxIconError)
+		return
+	}
 	var cancel context.CancelFunc
 	setPaths := func(p []string) {
 		paths = append([]string(nil), p...)
@@ -114,9 +148,6 @@ func main() {
 		archiveSelected, destination := archiveMode.Checked(), outputDir.Text()
 		deleteRequested := (operation == job.Encrypt && deleteAfterEncrypt.Checked()) || (operation == job.Decrypt && deleteAfterDecrypt.Checked())
 		permanent := permanentDelete.Checked()
-		deleteAfterEncrypt.SetChecked(false)
-		deleteAfterDecrypt.SetChecked(false)
-		permanentDelete.SetChecked(false)
 		cancel = stop
 		_ = status.SetText("対象を確認しています…")
 		_ = details.SetText("")
@@ -178,7 +209,14 @@ func main() {
 			})
 			if !ready {
 				clear(identity)
-				window.Synchronize(func() { stop(); cancel = nil; _ = status.SetText("処理を開始しませんでした。") })
+				window.Synchronize(func() {
+					stop()
+					cancel = nil
+					_ = status.SetText("処理を開始しませんでした。")
+					if explorer && !interactive {
+						window.Close()
+					}
+				})
 				return
 			}
 			defer clear(identity)
@@ -264,11 +302,52 @@ func main() {
 				cancel = nil
 				_ = status.SetText(fmt.Sprintf("成功 %d、失敗 %d、スキップ %d、中止 %d、未処理 %d", ok, failed, skipped, cancelled, pending))
 				_ = details.SetText(strings.Join(lines, "\r\n"))
+				if explorer {
+					icon := walk.MsgBoxIconInformation
+					if failed > 0 || skipped > 0 || cancelled > 0 || pending > 0 || planningError != "" || len(deletionMessages) > 0 {
+						icon = walk.MsgBoxIconWarning
+					}
+					walk.MsgBox(nil, "処理結果", status.Text()+"\n\n"+strings.Join(lines, "\n"), icon)
+					if !interactive {
+						window.Close()
+					}
+				}
+			})
+		}()
+	}
+	var menuBusy bool
+	menuOperation := func(register bool) {
+		if menuBusy || cancel != nil {
+			return
+		}
+		menuBusy = true
+		_ = status.SetText("右クリックメニューを更新しています…")
+		window.SetEnabled(false)
+		go func() {
+			var err error
+			if register {
+				var exe string
+				exe, err = os.Executable()
+				if err == nil {
+					err = shellmenu.Register(exe)
+				}
+			} else {
+				err = shellmenu.Unregister()
+			}
+			window.Synchronize(func() {
+				menuBusy = false
+				window.SetEnabled(true)
+				_ = status.SetText("準備完了")
+				if err != nil {
+					walk.MsgBox(window, "右クリックメニュー", "メニューを更新できません。証明書とアクセス権限を確認してください。", walk.MsgBoxIconError)
+				} else {
+					walk.MsgBox(window, "右クリックメニュー", "メニューを更新しました。", walk.MsgBoxIconInformation)
+				}
 			})
 		}()
 	}
 	mainWindow := MainWindow{
-		AssignTo: &window, Title: "age GUI", MinSize: Size{Width: 600, Height: 400}, Layout: VBox{},
+		AssignTo: &window, Title: "age GUI", MinSize: Size{Width: 450, Height: 300}, Size: Size{Width: 550, Height: 580}, Layout: VBox{},
 		OnDropFiles: func(files []string) { setPaths(files) },
 		Children: []Widget{
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
@@ -276,30 +355,14 @@ func main() {
 					walk.MsgBox(window, "age GUI", "同梱 age："+ageVersion+"\nライセンスはインストール先の licenses フォルダにあります。", walk.MsgBoxIconInformation)
 				}},
 				PushButton{Text: "公開鍵の管理", OnClicked: func() { manageRecipients(window) }},
-				PushButton{Text: "右クリックメニューを登録", OnClicked: func() {
-					exe, err := os.Executable()
-					if err == nil {
-						err = shellmenu.Register(exe)
-					}
-					if err != nil {
-						walk.MsgBox(window, "登録", "右クリックメニューを登録できません。従来メニューの登録は完了している場合があります。開発用証明書の信頼設定とアクセス権限を確認し、README を参照してください。", walk.MsgBoxIconError)
-					} else {
-						walk.MsgBox(window, "登録", "現在のユーザーに登録しました。", walk.MsgBoxIconInformation)
-					}
-				}},
-				PushButton{Text: "右クリックメニューを解除", OnClicked: func() {
-					if err := shellmenu.Unregister(); err != nil {
-						walk.MsgBox(window, "解除", "右クリックメニューを解除できません。現在のユーザーのレジストリへのアクセス権限を確認し、README の「右クリックメニューの解除」を参照してください。", walk.MsgBoxIconError)
-					} else {
-						walk.MsgBox(window, "解除", "現在のユーザーの登録を解除しました。", walk.MsgBoxIconInformation)
-					}
-				}},
+				PushButton{Text: "メニューを登録", OnClicked: func() { menuOperation(true) }},
+				PushButton{Text: "メニューを解除", OnClicked: func() { menuOperation(false) }},
 			}},
 			Label{Text: "ファイルまたはフォルダを選択、またはここにドロップしてください。"},
 			TextEdit{AssignTo: &targets, ReadOnly: true},
-			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &archiveMode, Text: "フォルダを単一の tar.age にする／復号時に tar.age を展開する"}, HSpacer{}}},
-			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &deleteAfterEncrypt, Text: "暗号化成功後に元ファイルを削除する（既定：ごみ箱）"}, HSpacer{}}},
-			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &deleteAfterDecrypt, Text: "復号成功後に暗号化済みファイルを削除する（既定：ごみ箱）"}, HSpacer{}}},
+			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &archiveMode, Text: "フォルダを tar.age にする／tar.age を展開"}, HSpacer{}}},
+			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &deleteAfterEncrypt, Text: "暗号化後に元ファイルを削除"}, HSpacer{}}},
+			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &deleteAfterDecrypt, Text: "復号後に元ファイルを削除"}, HSpacer{}}},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &permanentDelete, Text: "ごみ箱を使わず完全削除する"}, HSpacer{}}},
 			Label{Text: "出力先（空欄の場合は元と同じ場所）"},
 			Composite{Layout: HBox{}, Children: []Widget{
@@ -345,19 +408,63 @@ func main() {
 		return
 	}
 	window.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
-		if cancel != nil {
+		if cancel != nil || menuBusy {
 			*canceled = true
 			walk.MsgBox(window, "処理中", "キャンセルして処理の終了を待ってください。", walk.MsgBoxIconInformation)
 		}
 	})
-	window.Show()
-	if len(os.Args) >= 3 && (os.Args[1] == "--encrypt" || os.Args[1] == "--decrypt") {
-		setPaths(os.Args[2:])
-		if os.Args[1] == "--encrypt" {
-			start(job.Encrypt, true)
-		} else {
-			start(job.Decrypt, true)
+	archiveMode.SetChecked(settings.Options.Archive)
+	deleteAfterEncrypt.SetChecked(settings.Options.DeleteAfterEncrypt)
+	deleteAfterDecrypt.SetChecked(settings.Options.DeleteAfterDecrypt)
+	permanentDelete.SetChecked(settings.Options.PermanentDelete)
+	saveOptions := func() {
+		s, err := config.Load(settingsPath)
+		if err == nil {
+			s.Options = config.Options{Archive: archiveMode.Checked(), DeleteAfterEncrypt: deleteAfterEncrypt.Checked(), DeleteAfterDecrypt: deleteAfterDecrypt.Checked(), PermanentDelete: permanentDelete.Checked()}
+			err = config.Save(settingsPath, s)
+		}
+		if err != nil {
+			walk.MsgBox(window, "設定", "オプションを保存できません。", walk.MsgBoxIconError)
 		}
 	}
+	for _, box := range []*walk.CheckBox{archiveMode, deleteAfterEncrypt, deleteAfterDecrypt, permanentDelete} {
+		box.CheckedChanged().Attach(saveOptions)
+	}
+	handleLaunch := func(args []string) {
+		window.Synchronize(func() {
+			if len(args) == 0 {
+				interactive = true
+				window.Show()
+				window.SetFocus()
+				return
+			}
+			if cancel != nil || menuBusy {
+				walk.MsgBox(nil, "処理中", "処理の完了後にもう一度実行してください。", walk.MsgBoxIconWarning)
+				return
+			}
+			setPaths(args[1:])
+			if args[0] == "--encrypt" {
+				start(job.Encrypt, true)
+			} else {
+				start(job.Decrypt, true)
+			}
+			if cancel == nil && !interactive {
+				window.Close()
+			}
+		})
+	}
+	listener, err := listenLaunches(pipeName, security, handleLaunch)
+	if err != nil {
+		walk.MsgBox(nil, "age GUI", "起動の準備に失敗しました。", walk.MsgBoxIconError)
+		return
+	}
+	defer listener.Close()
+	if interactive {
+		window.Show()
+	}
+	if explorerLaunch {
+		handleLaunch(os.Args[1:])
+	}
+
 	window.Run()
 }

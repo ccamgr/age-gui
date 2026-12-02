@@ -75,7 +75,7 @@ try {
 	Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $output 'README.md')
     New-Item -ItemType Directory -Path $licenseDir | Out-Null
     Move-Item -LiteralPath (Join-Path $output 'age-distribution-LICENSE.txt') -Destination (Join-Path $licenseDir 'age-LICENSE.txt')
-    foreach ($module in @('github.com/lxn/walk','github.com/lxn/win','golang.org/x/sys','gopkg.in/Knetic/govaluate.v3')) {
+    foreach ($module in @('github.com/lxn/walk','github.com/lxn/win','github.com/Microsoft/go-winio','golang.org/x/sys','gopkg.in/Knetic/govaluate.v3')) {
         $metadata = & go list -m -json $module
         if ($LASTEXITCODE -ne 0) { throw "Cannot locate license for $module" }
         $dir = ($metadata | ConvertFrom-Json).Dir

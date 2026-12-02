@@ -50,3 +50,18 @@ func TestRejectInvalidSettings(t *testing.T) {
 		t.Fatal("disabled default accepted")
 	}
 }
+
+func TestOptionsPersistAlongsideRecipients(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	want := Settings{Version: 1, Recipients: []Recipient{{Name: "example", Key: "age1example", Enabled: true, Default: true}}, Options: Options{Archive: true, DeleteAfterEncrypt: true, DeleteAfterDecrypt: true, PermanentDelete: true}}
+	if err := Save(path, want); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Options != want.Options || len(got.Recipients) != 1 || got.Recipients[0] != want.Recipients[0] {
+		t.Fatalf("settings did not round trip: %#v", got)
+	}
+}

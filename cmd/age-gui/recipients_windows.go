@@ -27,6 +27,8 @@ func manageRecipients(owner walk.Form) {
 	var list *walk.ListBox
 	var name, key, description *walk.LineEdit
 	var enabled, defaultKey *walk.CheckBox
+	var loading *walk.Label
+	var busy bool
 	refresh := func() {
 		labels := make([]string, len(s.Recipients))
 		for i, r := range s.Recipients {
@@ -48,25 +50,56 @@ func manageRecipients(owner walk.Form) {
 		defaultKey.SetChecked(false)
 		_ = list.SetCurrentIndex(-1)
 	}
+	persist := func(candidate config.Settings, validateKey string, onSuccess func()) {
+		if busy {
+			return
+		}
+		busy = true
+		_ = loading.SetText("処理しています…")
+		dlg.SetEnabled(false)
+		go func() {
+			var err error
+			if validateKey != "" {
+				var exe string
+				exe, err = os.Executable()
+				if err == nil {
+					ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+					err = config.CheckRecipient(ctx, filepath.Join(filepath.Dir(exe), "age.exe"), validateKey)
+					cancel()
+				}
+			}
+			if err == nil {
+				err = config.Save(path, candidate)
+			}
+			dlg.Synchronize(func() {
+				busy = false
+				dlg.SetEnabled(true)
+				_ = loading.SetText("")
+				if err != nil {
+					walk.MsgBox(dlg, "公開鍵", "公開鍵の検証または設定の保存に失敗しました。", walk.MsgBoxIconError)
+					return
+				}
+				s = candidate
+				refresh()
+				onSuccess()
+			})
+		}()
+	}
 	move := func(delta int) {
 		i := list.CurrentIndex()
 		j := i + delta
 		if i < 0 || i >= len(s.Recipients) || j < 0 || j >= len(s.Recipients) {
 			return
 		}
-		candidate := config.Settings{Version: 1, Recipients: append([]config.Recipient(nil), s.Recipients...)}
+		candidate := s
+		candidate.Recipients = append([]config.Recipient(nil), s.Recipients...)
 		candidate.Recipients[i], candidate.Recipients[j] = candidate.Recipients[j], candidate.Recipients[i]
-		if err := config.Save(path, candidate); err != nil {
-			walk.MsgBox(dlg, "設定", "並び順を保存できません。", walk.MsgBoxIconError)
-			return
-		}
-		s = candidate
-		refresh()
-		_ = list.SetCurrentIndex(j)
+		persist(candidate, "", func() { _ = list.SetCurrentIndex(j) })
 	}
 	save := func() {
 		r := config.Recipient{Name: strings.TrimSpace(name.Text()), Key: strings.TrimSpace(key.Text()), Description: description.Text(), Enabled: enabled.Checked(), Default: defaultKey.Checked()}
-		candidate := config.Settings{Version: 1, Recipients: append([]config.Recipient(nil), s.Recipients...)}
+		candidate := s
+		candidate.Recipients = append([]config.Recipient(nil), s.Recipients...)
 		i := list.CurrentIndex()
 		if i < 0 {
 			candidate.Recipients = append(candidate.Recipients, r)
@@ -77,24 +110,7 @@ func manageRecipients(owner walk.Form) {
 			walk.MsgBox(dlg, "公開鍵", "名前、鍵、重複、有効・既定の設定を確認してください。", walk.MsgBoxIconWarning)
 			return
 		}
-		exe, err := os.Executable()
-		if err != nil {
-			walk.MsgBox(dlg, "公開鍵", "age の場所を取得できません。", walk.MsgBoxIconError)
-			return
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := config.CheckRecipient(ctx, filepath.Join(filepath.Dir(exe), "age.exe"), r.Key); err != nil {
-			walk.MsgBox(dlg, "公開鍵", "鍵を検証できません。鍵と同梱 age の状態を確認してください。", walk.MsgBoxIconError)
-			return
-		}
-		if err := config.Save(path, candidate); err != nil {
-			walk.MsgBox(dlg, "設定", "公開鍵を保存できません。", walk.MsgBoxIconError)
-			return
-		}
-		s = candidate
-		refresh()
-		clear()
+		persist(candidate, r.Key, clear)
 	}
 	dialog := Dialog{AssignTo: &dlg, Title: "公開鍵の管理", MinSize: Size{Width: 600, Height: 500}, Layout: VBox{}, Children: []Widget{
 		ListBox{AssignTo: &list, OnCurrentIndexChanged: func() {
@@ -109,6 +125,7 @@ func manageRecipients(owner walk.Form) {
 			enabled.SetChecked(r.Enabled)
 			defaultKey.SetChecked(r.Default)
 		}},
+		Label{AssignTo: &loading},
 		Label{Text: "表示名"}, LineEdit{AssignTo: &name},
 		Label{Text: "公開鍵"}, LineEdit{AssignTo: &key},
 		Label{Text: "説明"}, LineEdit{AssignTo: &description},
@@ -126,15 +143,10 @@ func manageRecipients(owner walk.Form) {
 				if walk.MsgBox(dlg, "公開鍵を削除", "選択した公開鍵を削除しますか？", walk.MsgBoxYesNo|walk.MsgBoxIconQuestion) != walk.DlgCmdYes {
 					return
 				}
-				candidate := config.Settings{Version: 1, Recipients: append([]config.Recipient(nil), s.Recipients...)}
+				candidate := s
+				candidate.Recipients = append([]config.Recipient(nil), s.Recipients...)
 				candidate.Recipients = append(candidate.Recipients[:i], candidate.Recipients[i+1:]...)
-				if err := config.Save(path, candidate); err != nil {
-					walk.MsgBox(dlg, "設定", "保存に失敗しました。", walk.MsgBoxIconError)
-					return
-				}
-				s = candidate
-				refresh()
-				clear()
+				persist(candidate, "", clear)
 			}},
 			PushButton{Text: "閉じる", OnClicked: func() { dlg.Accept() }},
 		}},
@@ -143,6 +155,11 @@ func manageRecipients(owner walk.Form) {
 		walk.MsgBox(owner, "公開鍵", "管理画面を開けません。", walk.MsgBoxIconError)
 		return
 	}
+	dlg.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
+		if busy {
+			*canceled = true
+		}
+	})
 	refresh()
 	dlg.Run()
 }

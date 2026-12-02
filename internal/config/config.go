@@ -25,6 +25,14 @@ type Recipient struct {
 type Settings struct {
 	Version    int         `json:"version"`
 	Recipients []Recipient `json:"recipients"`
+	Options    Options     `json:"options,omitempty"`
+}
+
+type Options struct {
+	Archive            bool `json:"archive,omitempty"`
+	DeleteAfterEncrypt bool `json:"delete_after_encrypt,omitempty"`
+	DeleteAfterDecrypt bool `json:"delete_after_decrypt,omitempty"`
+	PermanentDelete    bool `json:"permanent_delete,omitempty"`
 }
 
 func Path() (string, error) {
