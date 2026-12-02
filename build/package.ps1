@@ -12,6 +12,9 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $output = [IO.Path]::GetFullPath($OutputDirectory)
+if ($PackageVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or @($PackageVersion.Split('.') | Where-Object { [uint64]$_ -gt 65535 }).Count -ne 0) { throw 'Invalid package version' }
+$shellName = "age-shell-$PackageVersion.dll"
+$modernName = "age-modern-$PackageVersion.dll"
 if (Test-Path -LiteralPath $output) { throw 'OutputDirectory must not already exist' }
 New-Item -ItemType Directory -Path $output | Out-Null
 $oldLocation = Get-Location
@@ -26,7 +29,7 @@ try {
     } finally { $env:AGE_GUI_TEST_AGE = $oldAge }
     $version = (Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'age-version.txt')).Trim()
     if ($version -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid pinned age version' }
-    & go build -buildvcs=false -ldflags "-H=windowsgui -X=main.ageVersion=$version" -o (Join-Path $output 'age-gui.exe') ./cmd/age-gui
+    & go build -buildvcs=false -ldflags "-H=windowsgui -X=main.ageVersion=$version -X=age-gui/internal/shellmenu.ShellDLLName=$shellName" -o (Join-Path $output 'age-gui.exe') ./cmd/age-gui
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
     $oldGui = $env:AGE_GUI_TEST_GUI
     try {
@@ -44,7 +47,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'GUI integration test failed' }
         } finally { $env:AGE_GUI_TEST_GUI = $oldGui; $env:AGE_GUI_TEST_AGE = $oldAge }
     }
-    $shellDLL = Join-Path $output 'age-shell.dll'
+    $shellDLL = Join-Path $output $shellName
     $shellObject = Join-Path $output 'age-shell.obj'
     $shellTest = Join-Path $output 'age-shell-test.exe'
     $testObject = Join-Path $output 'age-shell-test.obj'
@@ -54,7 +57,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Explorer extension tests failed' }
     & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_shell.cpp') "/Fo$shellObject" "/Fe$shellDLL" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Explorer extension build failed' }
-    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_modern.cpp') "/Fo$(Join-Path $output 'age-modern.obj')" "/Fe$(Join-Path $output 'age-modern.dll')" /link ole32.lib shell32.lib user32.lib uuid.lib
+    & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT /LD (Join-Path $root 'shell-extension/age_modern.cpp') "/Fo$(Join-Path $output 'age-modern.obj')" "/Fe$(Join-Path $output $modernName)" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Modern Explorer extension build failed' }
     & cl.exe /nologo /std:c++17 /EHsc /utf-8 /MT (Join-Path $root 'shell-extension/age_modern_test.cpp') "/Fo$(Join-Path $output 'age-modern-test.obj')" "/Fe$(Join-Path $output 'age-modern-test.exe')" /link ole32.lib shell32.lib user32.lib uuid.lib
     if ($LASTEXITCODE -ne 0) { throw 'Modern Explorer extension test build failed' }

@@ -10,6 +10,8 @@ DefaultDirName={autopf}\age GUI
 DefaultGroupName=age GUI
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
+CloseApplications=no
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputBaseFilename=age-gui-setup
@@ -18,8 +20,8 @@ UninstallDisplayIcon={app}\age-gui.exe
 [Files]
 Source: "{#SourceDir}\age-gui.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\age.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\age-shell.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
-Source: "{#SourceDir}\age-modern.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete
+Source: "{#SourceDir}\age-shell-*.dll"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsrestartdelete
+Source: "{#SourceDir}\age-modern-*.dll"; DestDir: "{app}"; Flags: onlyifdoesntexist uninsrestartdelete
 Source: "{#SourceDir}\age-gui-identity.msix"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\amgr-development.cer"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\age-modern-menu.ps1"; DestDir: "{app}"; Flags: ignoreversion

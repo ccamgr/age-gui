@@ -2,6 +2,7 @@
 package shellmenu
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -30,13 +32,17 @@ var extensionPaths = []string{
 
 const classPath = `Software\Classes\CLSID\` + classID
 
+// Set by distribution builds to a versioned filename, so upgrades never
+// overwrite a DLL currently loaded by Explorer.
+var ShellDLLName = "age-shell.dll"
+
 // Register writes only under HKCU. Paths with quotes cannot be represented
 // safely in this shell command template and are rejected.
 func Register(executable string) error {
 	if !filepath.IsAbs(executable) || strings.ContainsAny(executable, "\"\x00%") {
 		return errors.New("invalid executable path")
 	}
-	dll := filepath.Join(filepath.Dir(executable), "age-shell.dll")
+	dll := filepath.Join(filepath.Dir(executable), ShellDLLName)
 	info, err := os.Stat(dll)
 	if err != nil {
 		return fmt.Errorf("Explorer extension not found: %w", err)
@@ -133,9 +139,14 @@ func Unregister() error {
 func modernMenu(executable, operation string) error {
 	dir := filepath.Dir(executable)
 	script := filepath.Join(dir, "age-modern-menu.ps1")
-	cmd := exec.Command("powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Operation", operation, "-InstallDirectory", dir)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Operation", operation, "-InstallDirectory", dir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("modern menu operation timed out: %w", ctx.Err())
+		}
 		return fmt.Errorf("modern menu registration failed: %w", err)
 	}
 	return nil

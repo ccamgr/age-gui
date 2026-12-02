@@ -40,6 +40,11 @@ try {
     $manifestPath = Join-Path $stage 'AppxManifest.xml'
     [xml]$manifest = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'AppxManifest.xml')
     $manifest.Package.Identity.Version = $PackageVersion
+    $ns = [System.Xml.XmlNamespaceManager]::new($manifest.NameTable)
+    $ns.AddNamespace('com', 'http://schemas.microsoft.com/appx/manifest/com/windows10')
+    $classes = @($manifest.SelectNodes('//com:Class', $ns))
+    if ($classes.Count -ne 2) { throw 'Unexpected Explorer command declarations' }
+    foreach ($class in $classes) { $class.SetAttribute('Path', "age-modern-$PackageVersion.dll") }
     $manifest.Save($manifestPath)
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Assets') -Destination (Join-Path $stage 'Assets') -Recurse
     $existingPath = 'Cert:\CurrentUser\My\' + $expectedThumbprint

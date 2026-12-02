@@ -30,6 +30,8 @@ GitHub Actions の `Build Windows Installer` ワークフローは、テスト�
 
 ごみ箱の実移動テスト `TestMoveToRecycleIntegration` は `AGE_GUI_TEST_RECYCLE=1` を設定した Windows の対話可能なテストアカウントで別途実行する。GitHub-hosted Windows runner 上ではシェルからごみ箱移動の確認を受け取れず失敗したため、自動ビルドでは有効化していない。移動未確認時に元ファイルを残す失敗処理は維持している。
 
+更新時に Explorer を終了させないよう、右クリック拡張 DLL はパッケージバージョンごとの名前で配置する。同じビルドを再インストールする場合は既存 DLL を上書きしない。CI では旧 DLL を使用中に見立ててロックした状態で再インストールするテストを実行する。古い DLL はアンインストール時に削除を試みるが、使用中の場合や権限によっては残る可能性がある。
+
 GUI 統合テストは実行中の画面を操作できる環境が必要。以前の CI では画面が開かずタイムアウトしたが、実行ファイルのマニフェスト欠落を修正し、CI で再確認する。対話可能な環境がない場合のみ `-SkipGuiIntegration` を指定できる。
 
 `cmd/age-gui/app_windows_amd64.syso` は `cmd/age-gui/app.manifest` を埋め込んだリソースで、変更時は `build` ディレクトリで `x86_64-w64-mingw32-windres -i app.rc -O coff -o ../cmd/age-gui/app_windows_amd64.syso` を実行して更新する。配布用ビルドでは生成された実行ファイルのマニフェストをテストする。
