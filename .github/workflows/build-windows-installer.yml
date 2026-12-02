@@ -65,7 +65,7 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP 'age-gui-reinstall-test'
           function Run-Installer([string] $LogName) {
             $log = Join-Path $env:RUNNER_TEMP $LogName
-            $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', ('/DIR="{0}"' -f $installDir), ('/LOG="{0}"' -f $log))
+            $installArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR="{0}"' -f $installDir), ('/LOG="{0}"' -f $log))
             $process = Start-Process -FilePath $installer -ArgumentList $installArgs -PassThru
             if (-not $process.WaitForExit(60000)) {
               $process.Kill($true)

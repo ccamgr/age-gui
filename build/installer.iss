@@ -6,10 +6,9 @@
 AppId=cc.amgr.apps.age-gui
 AppName=age GUI
 AppVersion=0.1.0
-DefaultDirName={autopf}\age GUI
+DefaultDirName={localappdata}\Programs\age GUI
 DefaultGroupName=age GUI
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 CloseApplications=no
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
@@ -37,13 +36,18 @@ Name: "{autoprograms}\age GUI"; Filename: "{app}\age-gui.exe"
 [Tasks]
 Name: contextmenu; Description: "現在のユーザーに右クリックメニューを登録する"; Flags: unchecked
 
-[UninstallRun]
-Filename: "{app}\age-gui.exe"; Parameters: "--unregister-menu"; Flags: waituntilterminated
-
 [Code]
 var
   PreviouslyRegistered: Boolean;
   InstallComplete: Boolean;
+
+function InitializeSetup(): Boolean;
+begin
+  Result := not RegKeyExists(HKLM64, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\cc.amgr.apps.age-gui_is1')
+    and not RegKeyExists(HKLM32, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\cc.amgr.apps.age-gui_is1');
+  if not Result then
+    MsgBox('マシン全体にインストールされた旧版が見つかりました。各ユーザーの右クリックメニューを解除してから旧版をアンインストールし、再度インストールしてください。', mbError, MB_OK);
+end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -83,5 +87,17 @@ begin
   if PreviouslyRegistered and not InstallComplete then begin
     if not RegisterMenu then
       MsgBox('既存の右クリックメニューを復元できませんでした。アプリからメニューを再登録してください。', mbError, MB_OK);
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ExitCode: Integer;
+begin
+  if CurUninstallStep = usUninstall then begin
+    if not Exec(ExpandConstant('{app}\age-gui.exe'), '--unregister-menu', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
+      RaiseException('右クリックメニューの解除を開始できません。アンインストールを中止します。');
+    if ExitCode <> 0 then
+      RaiseException('右クリックメニューを解除できません。アンインストールを中止します。');
   end;
 end;
