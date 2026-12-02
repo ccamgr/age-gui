@@ -32,7 +32,7 @@ func DecryptDirectory(ctx context.Context, executable, input, destination string
 		return err
 	}
 	defer guard.Close()
-	stage, err := os.MkdirTemp(filepath.Dir(destination), ".age-gui-extract-*")
+	stage, err := privateTempDir()
 	if err != nil {
 		return err
 	}
@@ -82,7 +82,7 @@ func DecryptDirectory(ctx context.Context, executable, input, destination string
 	if err := guard.verify(); err != nil {
 		return err
 	}
-	if err := publishDirectory(extracted, destination); err != nil {
+	if err := copyDirectory(ctx, extracted, destination); err != nil {
 		return fmt.Errorf("output publication failed: %w", err)
 	}
 	return nil

@@ -146,6 +146,9 @@ func main() {
 		ctx, stop := context.WithCancel(context.Background())
 		selectedPaths := append([]string(nil), paths...)
 		archiveSelected, destination := archiveMode.Checked(), outputDir.Text()
+		if explorer {
+			destination = ""
+		}
 		deleteRequested := (operation == job.Encrypt && deleteAfterEncrypt.Checked()) || (operation == job.Decrypt && deleteAfterDecrypt.Checked())
 		permanent := permanentDelete.Checked()
 		cancel = stop

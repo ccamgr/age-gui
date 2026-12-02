@@ -45,7 +45,16 @@ func encryptDirectory(ctx context.Context, executable, input, output string, rec
 		}
 		args = append(args, "-r", recipient)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(output), ".age-gui-*.tmp")
+	stage, err := privateTempDir()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := os.RemoveAll(stage); e != nil {
+			err = errors.Join(err, &CleanupError{Path: stage, Err: e})
+		}
+	}()
+	tmp, err := os.CreateTemp(stage, "output-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -79,7 +88,7 @@ func encryptDirectory(ctx context.Context, executable, input, output string, rec
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := os.Link(tmp.Name(), output); err != nil {
+	if err := copyOutput(ctx, tmp.Name(), output); err != nil {
 		return fmt.Errorf("output publication failed: %w", err)
 	}
 	return nil

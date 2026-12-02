@@ -37,15 +37,13 @@ Name: "{autoprograms}\age GUI"; Filename: "{app}\age-gui.exe"
 [Tasks]
 Name: contextmenu; Description: "現在のユーザーに右クリックメニューを登録する"; Flags: unchecked
 
-[Run]
-Filename: "{app}\age-gui.exe"; Parameters: "--register-menu"; Check: ShouldRegisterMenu; Flags: runasoriginaluser waituntilterminated
-
 [UninstallRun]
 Filename: "{app}\age-gui.exe"; Parameters: "--unregister-menu"; Flags: waituntilterminated
 
 [Code]
 var
   PreviouslyRegistered: Boolean;
+  InstallComplete: Boolean;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
@@ -64,7 +62,26 @@ begin
     PreviouslyRegistered := ExitCode = 2;
 end;
 
-function ShouldRegisterMenu: Boolean;
+function RegisterMenu: Boolean;
+var
+  ExitCode: Integer;
 begin
-  Result := PreviouslyRegistered or WizardIsTaskSelected('contextmenu');
+  Result := ExecAsOriginalUser(ExpandConstant('{app}\age-gui.exe'), '--register-menu', '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then begin
+    if (PreviouslyRegistered or WizardIsTaskSelected('contextmenu')) and not RegisterMenu then
+      RaiseException('右クリックメニューを登録できませんでした。インストールを完了できません。');
+  end else if CurStep = ssDone then
+    InstallComplete := True;
+end;
+
+procedure DeinitializeSetup();
+begin
+  if PreviouslyRegistered and not InstallComplete then begin
+    if not RegisterMenu then
+      MsgBox('既存の右クリックメニューを復元できませんでした。アプリからメニューを再登録してください。', mbError, MB_OK);
+  end;
 end;

@@ -22,9 +22,8 @@ type Request struct {
 	IdentityFile string
 }
 
-// Execute writes to a private temporary file and publishes using an exclusive
-// hard link. Publication fails closed on filesystems without hard-link support.
-// It never removes the input or replaces an existing output.
+// Execute writes to a private temporary file and copies the verified result to
+// an exclusively created output. It never removes or replaces an input.
 func Execute(ctx context.Context, req Request) (err error) {
 	if req.Executable == "" || req.Item.Input == "" || req.Item.Output == "" {
 		return errors.New("missing executable or path")
@@ -72,7 +71,16 @@ func Execute(ctx context.Context, req Request) (err error) {
 	}
 	defer guard.Close()
 	args = append(args, "--", input)
-	tmp, err := os.CreateTemp(filepath.Dir(output), ".age-gui-*.tmp")
+	stage, err := privateTempDir()
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if e := os.RemoveAll(stage); e != nil {
+			err = errors.Join(err, &CleanupError{Path: stage, Err: e})
+		}
+	}()
+	tmp, err := os.CreateTemp(stage, "output-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -103,7 +111,7 @@ func Execute(ctx context.Context, req Request) (err error) {
 	if err := guard.verify(); err != nil {
 		return err
 	}
-	if err := os.Link(tmp.Name(), output); err != nil {
+	if err := copyOutput(ctx, tmp.Name(), output); err != nil {
 		return fmt.Errorf("output publication failed: %w", err)
 	}
 	return nil
