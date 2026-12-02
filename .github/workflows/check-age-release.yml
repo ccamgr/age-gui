@@ -1,0 +1,22 @@
+name: Check for age updates
+on:
+  schedule:
+    - cron: '23 8 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  check-age-release:
+    name: Check for a newer age release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check latest age release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $pinned = (Get-Content -Raw build/age-version.txt).Trim()
+          $latest = (Invoke-RestMethod -Headers @{ 'User-Agent' = 'age-gui-ci'; 'Authorization' = "Bearer $env:GH_TOKEN" } -Uri 'https://api.github.com/repos/FiloSottile/age/releases/latest').tag_name
+          if ($latest -ne $pinned) { throw "New age release available: $latest (pinned: $pinned). Review and test an update." }

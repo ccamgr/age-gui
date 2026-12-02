@@ -22,21 +22,21 @@ $password = Read-Host 'PFX password' -AsSecureString
 ISCC /DSourceDir=C:\build\age-gui build\installer.iss
 ```
 
-`package.ps1` は検証済み age を使って統合テストを実行し、GUI、手動解除手順を含む README、第三者ライセンスを配置する。インストーラーはインストール時に操作ユーザーの右クリック登録を選択できる。アンインストーラーの昇格先が別ユーザーの場合、Windows の制約により自動解除がそのユーザーに作用するため、削除前に各利用者が設定画面から解除すること。共有インストールで他ユーザーの登録が残った場合も各ユーザーで解除する。実機で登録・解除・アップグレードを検証するまで配布用として完成していない。
+`package.ps1` は検証済み age と GUI、手動解除手順を含む README、第三者ライセンスを配置する。テストは `build/test.ps1` で別途実行する。インストーラーはインストール時に操作ユーザーの右クリック登録を選択できる。アンインストーラーの昇格先が別ユーザーの場合、Windows の制約により自動解除がそのユーザーに作用するため、削除前に各利用者が設定画面から解除すること。共有インストールで他ユーザーの登録が残った場合も各ユーザーで解除する。実機で登録・解除・アップグレードを検証するまで配布用として完成していない。
 
 インストーラーの Inno Setup `AppId` は `cc.amgr.apps.age-gui`。これは将来 MSIX を利用する場合の Windows パッケージ ID とは別の設定である。開発版の旧 GUID を使うインストーラーを既に導入した場合は、この変更を上書きアップグレードと認識できないため、旧版を先にアンインストールする。
 
-GitHub Actions の `Build Windows Installer` ワークフローは、テストとインストーラーのビルドが成功した場合に `age-gui-windows-amd64` アーティファクトをアップロードする。実行結果の Summary にあるダウンロードリンクから ZIP を取得できる（GitHub にログインが必要）。ZIP には `age-gui-setup.exe` と `amgr-development.cer` が入る。
+GitHub Actions の `Test Windows` は push と pull request でテストを実行する。配布物を作成する `Build Windows Installer` は Actions 画面から手動実行し、インストーラーのビルドと再インストール検証が成功した場合に `age-gui-windows-amd64` アーティファクトをアップロードする。実行結果の Summary にあるダウンロードリンクから ZIP を取得できる（GitHub にログインが必要）。ZIP には `age-gui-setup.exe` と `amgr-development.cer` が入る。
 
 ごみ箱の実移動テスト `TestMoveToRecycleIntegration` は `AGE_GUI_TEST_RECYCLE=1` を設定した Windows の対話可能なテストアカウントで別途実行する。GitHub-hosted Windows runner 上ではシェルからごみ箱移動の確認を受け取れず失敗したため、自動ビルドでは有効化していない。移動未確認時に元ファイルを残す失敗処理は維持している。
 
 更新時に Explorer を終了させないよう、右クリック拡張 DLL はパッケージバージョンごとの名前で配置する。同じビルドを再インストールする場合は既存 DLL を上書きしない。CI では旧 DLL を使用中に見立ててロックした状態で再インストールするテストを実行する。古い DLL はアンインストール時に削除を試みるが、使用中の場合や権限によっては残る可能性がある。
 
-GUI 統合テストは実行中の画面を操作できる環境が必要。以前の CI では画面が開かずタイムアウトしたが、実行ファイルのマニフェスト欠落を修正し、CI で再確認する。対話可能な環境がない場合のみ `-SkipGuiIntegration` を指定できる。
+GUI 統合テストは実行中の画面を操作できる環境が必要。Windows のテストワークフローでは、一時的なテスト用実行ファイルを作成して検証する。
 
 `cmd/age-gui/app_windows_amd64.syso` は `cmd/age-gui/app.manifest` を埋め込んだリソースで、変更時は `build` ディレクトリで `x86_64-w64-mingw32-windres -i app.rc -O coff -o ../cmd/age-gui/app_windows_amd64.syso` を実行して更新する。配布用ビルドでは生成された実行ファイルのマニフェストをテストする。
 
-開発用 sparse package は固定の証明書で署名する。証明書はリポジトリに置かず、パスワード付き PFX とそのパスワードは GitHub Actions Secrets の `AMGR_DEV_SIGNING_PFX_BASE64`（PFX の Base64）と `AMGR_DEV_SIGNING_PFX_PASSWORD`、公開証明書は Actions Variables の `AMGR_DEV_SIGNING_CERT_BASE64`（CER の Base64）に登録する。ビルド時に公開証明書と PFX が一致することを確認する。秘密鍵は成果物やリポジトリに含めない。外部からの PR を含むすべての PR では署名とインストーラー生成を行わず、テストのみ実行する。署名付き成果物を作るワークフローでは設定がなければ失敗する。CI の MSIX バージョンは実行番号・試行回数から生成し、ローカルでは `-PackageVersion` で更新時に増加する値を明示する。パッケージの生成・署名と Windows での登録は未検証。
+開発用 sparse package は固定の証明書で署名する。証明書はリポジトリに置かず、パスワード付き PFX とそのパスワードは GitHub Actions Secrets の `AMGR_DEV_SIGNING_PFX_BASE64`（PFX の Base64）と `AMGR_DEV_SIGNING_PFX_PASSWORD`、公開証明書は Actions Variables の `AMGR_DEV_SIGNING_CERT_BASE64`（CER の Base64）に登録する。ビルド時に公開証明書と PFX が一致することを確認する。秘密鍵は成果物やリポジトリに含めない。外部からの PR を含むすべての PR では署名とインストーラー生成を行わず、テストのみ実行する。署名付き成果物を作るワークフローでは設定がなければ失敗する。手動ビルドの MSIX バージョンは実行番号・試行回数から生成し、ローカルでは `-PackageVersion` で更新時に増加する値を明示する。パッケージの生成・署名と Windows での登録は未検証。
 
 証明書の発行者名は `CN=cc.amgr.development` で、複数の開発アプリで共用できる。各アプリは別のパッケージ名を使用し、MSIX マニフェストの Publisher はこの証明書の Subject と一致させる。共通鍵が漏れた場合は利用している開発アプリすべてに影響するため、Secrets を使えるリポジトリと利用者を限定する。
 

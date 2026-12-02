@@ -1,0 +1,34 @@
+name: Test Windows
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test-windows:
+    name: Test Windows application
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: true
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Install Sigsum verifier
+        shell: pwsh
+        run: |
+          go install sigsum.org/sigsum-go/cmd/sigsum-verify@v0.13.1
+          if ($LASTEXITCODE -ne 0) { throw 'sigsum-verify installation failed' }
+      - name: Test application and Explorer extensions
+        shell: pwsh
+        env:
+          AGE_GUI_TEST_CONSOLE: '1'
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'age-gui-test'
+          $verifier = Join-Path (go env GOPATH) 'bin\sigsum-verify.exe'
+          ./build/test.ps1 -OutputDirectory $target -SigsumVerifier $verifier
