@@ -157,8 +157,13 @@ func PrepareUpgrade(script, dir string) (bool, error) {
 		key.Close()
 		registered = true
 	}
-	err := modernMenuAt(script, dir, "unregister")
-	return registered, errors.Join(err, unregisterExtension(registry.CURRENT_USER, classPath, extensionPaths), unregister(registry.CURRENT_USER, entries))
+	if err := modernMenuAt(script, dir, "unregister"); err != nil {
+		return registered, fmt.Errorf("Windows 11 メニューの登録解除: %w", err)
+	}
+	if err := errors.Join(unregisterExtension(registry.CURRENT_USER, classPath, extensionPaths), unregister(registry.CURRENT_USER, entries)); err != nil {
+		return registered, fmt.Errorf("従来のメニューの登録解除: %w", err)
+	}
+	return registered, nil
 }
 
 func modernMenuAt(script, dir, operation string) error {
@@ -166,9 +171,17 @@ func modernMenuAt(script, dir, operation string) error {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, "-Operation", operation, "-InstallDirectory", dir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	if err := cmd.Run(); err != nil {
+	if output, err := cmd.CombinedOutput(); err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("modern menu operation timed out: %w", ctx.Err())
+		}
+		detail := strings.TrimSpace(strings.ToValidUTF8(string(output), "�"))
+		detail = strings.ReplaceAll(detail, "\x00", "")
+		if len(detail) > 4096 {
+			detail = detail[:4096]
+		}
+		if detail != "" {
+			return fmt.Errorf("modern menu operation failed: %w\n%s", err, detail)
 		}
 		return fmt.Errorf("modern menu registration failed: %w", err)
 	}

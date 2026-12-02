@@ -123,3 +123,15 @@ func TestExtensionRegistration(t *testing.T) {
 		t.Fatalf("class remains: %v", err)
 	}
 }
+
+func TestModernMenuReportsPowerShellError(t *testing.T) {
+	dir := t.TempDir()
+	script := filepath.Join(dir, "failure.ps1")
+	if err := os.WriteFile(script, []byte("[Console]::Error.WriteLine('diagnostic-marker'); exit 7\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := modernMenuAt(script, dir, "unregister")
+	if err == nil || !strings.Contains(err.Error(), "diagnostic-marker") {
+		t.Fatalf("missing PowerShell error detail: %v", err)
+	}
+}
