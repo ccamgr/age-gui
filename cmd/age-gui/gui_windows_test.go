@@ -171,6 +171,16 @@ func runExplorerDecryption(t *testing.T, direct bool) {
 	if dialog == 0 {
 		t.Fatal("identity dialog did not appear")
 	}
+	mainTitle, _ := windows.UTF16PtrFromString("age GUI")
+	mainWindow, _, _ := findWindow.Call(0, uintptr(unsafe.Pointer(mainTitle)))
+	if mainWindow != 0 {
+		var pid uint32
+		getPID.Call(mainWindow, uintptr(unsafe.Pointer(&pid)))
+		visible, _, _ := user32.NewProc("IsWindowVisible").Call(mainWindow)
+		if pid == uint32(cmd.Process.Pid) && visible != 0 {
+			t.Fatal("main window is visible during Explorer decryption")
+		}
+	}
 	var identityEdit, submit uintptr
 	getClass := user32.NewProc("GetClassNameW")
 	getText := user32.NewProc("GetWindowTextW")

@@ -345,7 +345,7 @@ func main() {
 		}()
 	}
 	mainWindow := MainWindow{
-		AssignTo: &window, Title: "age GUI", MinSize: Size{Width: 450, Height: 300}, Size: Size{Width: 550, Height: 580}, Layout: VBox{},
+		AssignTo: &window, Title: "age GUI", Visible: false, MinSize: Size{Width: 450, Height: 300}, Size: Size{Width: 550, Height: 580}, Layout: VBox{},
 		OnDropFiles: func(files []string) { setPaths(files) },
 		Children: []Widget{
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
