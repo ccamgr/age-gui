@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 
 	"age-gui/internal/archive"
 )
@@ -31,11 +32,11 @@ func encryptDirectory(ctx context.Context, executable, input, output string, rec
 		return err
 	}
 	// An output inside the input tree would be included while it is written.
-	rel, err := filepath.Rel(root, output)
+	inside, err := pathInside(root, output)
 	if err != nil {
 		return err
 	}
-	if rel == "." || (rel != ".." && !startsWithParent(rel)) {
+	if inside {
 		return errors.New("archive output is inside input directory")
 	}
 	args := make([]string, 0, len(recipients)*2)
@@ -92,6 +93,17 @@ func encryptDirectory(ctx context.Context, executable, input, output string, rec
 		return fmt.Errorf("output publication failed: %w", err)
 	}
 	return nil
+}
+
+func pathInside(root, output string) (bool, error) {
+	if !strings.EqualFold(filepath.VolumeName(root), filepath.VolumeName(output)) {
+		return false, nil
+	}
+	rel, err := filepath.Rel(root, output)
+	if err != nil {
+		return false, err
+	}
+	return rel == "." || (rel != ".." && !startsWithParent(rel)), nil
 }
 
 func startsWithParent(rel string) bool {

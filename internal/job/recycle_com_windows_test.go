@@ -3,8 +3,23 @@ package job
 import (
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
+	"unsafe"
 )
+
+func TestRecycleSinkCallbacks(t *testing.T) {
+	sink := &recycleSink{vtable: &recycleSinkVtable}
+	var result unsafe.Pointer
+	hr, _, _ := syscall.SyscallN(recycleSinkVtable[0], uintptr(unsafe.Pointer(sink)), uintptr(unsafe.Pointer(&iidProgressSink)), uintptr(unsafe.Pointer(&result)))
+	if hr != 0 || result != unsafe.Pointer(sink) {
+		t.Fatalf("QueryInterface: hr=%x, result=%p", hr, result)
+	}
+	hr, _, _ = syscall.SyscallN(recycleSinkVtable[12], uintptr(unsafe.Pointer(sink)), 0, 0, 0, 1)
+	if hr != 0 || !sink.called || sink.failed || !sink.recycled {
+		t.Fatalf("PostDeleteItem: hr=%x, sink=%+v", hr, sink)
+	}
+}
 
 // This intentionally creates a disposable item in the Recycle Bin; it is
 // opt-in so normal tests never change a real user's Recycle Bin.

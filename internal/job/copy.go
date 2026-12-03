@@ -23,47 +23,36 @@ func (r cancelReader) Read(p []byte) (int, error) {
 
 // copyOutput creates the final name exclusively. A crash can leave an incomplete
 // final file; ordinary errors and cancellation remove the file we created.
-func copyOutput(ctx context.Context, src, dst string) (err error) {
+func copyOutput(ctx context.Context, src, dst string) error {
+	_, err := copyOutputWithInfo(ctx, src, dst)
+	return err
+}
+
+func copyOutputWithInfo(ctx context.Context, src, dst string) (info os.FileInfo, err error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	out, err := createOutput(dst)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	created, statErr := out.Stat()
-	if statErr != nil {
-		_ = out.Close()
-		return statErr
-	}
-	defer func() {
-		if err == nil {
-			return
-		}
-		now, e := os.Lstat(dst)
-		if errors.Is(e, os.ErrNotExist) {
-			return
-		}
-		if e != nil {
-			err = errors.Join(err, &CleanupError{Path: dst, Err: e})
-			return
-		}
-		if !os.SameFile(created, now) {
-			err = errors.Join(err, &CleanupError{Path: dst, Err: errors.New("output replaced")})
-			return
-		}
-		if e = os.Remove(dst); e != nil && !errors.Is(e, os.ErrNotExist) {
-			err = errors.Join(err, &CleanupError{Path: dst, Err: e})
-		}
-	}()
 	_, copyErr := io.Copy(out, cancelReader{ctx, in})
 	if copyErr == nil {
 		copyErr = ctx.Err()
 	}
+	info, statErr := out.Stat()
 	closeErr := out.Close()
-	return errors.Join(copyErr, closeErr)
+	err = errors.Join(copyErr, statErr, closeErr)
+	if err != nil && info != nil {
+		if e := removeCreatedFile(dst, info); e != nil && !errors.Is(e, os.ErrNotExist) {
+			err = errors.Join(err, &CleanupError{Path: dst, Err: e})
+		}
+	} else if err != nil {
+		err = errors.Join(err, &CleanupError{Path: dst, Err: errors.New("cannot verify output identity")})
+	}
+	return info, err
 }
 
 // copyDirectory creates the final directory exclusively. Cleanup removes only
@@ -75,6 +64,9 @@ func copyDirectory(ctx context.Context, src, dst string) (err error) {
 	root, err := os.Lstat(dst)
 	if err != nil {
 		return err
+	}
+	if !os.SameFile(root, root) {
+		return &CleanupError{Path: dst, Err: errors.New("cannot determine output directory identity")}
 	}
 	type createdEntry struct {
 		path string
@@ -95,7 +87,12 @@ func copyDirectory(ctx context.Context, src, dst string) (err error) {
 				err = errors.Join(err, &CleanupError{Path: item.path, Err: errors.New("output entry changed")})
 				continue
 			}
-			if e = os.Remove(item.path); e != nil && !errors.Is(e, os.ErrNotExist) {
+			if item.info.IsDir() {
+				e = os.Remove(item.path)
+			} else {
+				e = removeCreatedFile(item.path, item.info)
+			}
+			if e != nil && !errors.Is(e, os.ErrNotExist) {
 				err = errors.Join(err, &CleanupError{Path: item.path, Err: e})
 			}
 		}
@@ -123,13 +120,19 @@ func copyDirectory(ctx context.Context, src, dst string) (err error) {
 			if !entry.Type().IsRegular() {
 				return errors.New("unexpected temporary archive entry")
 			}
-			if e = copyOutput(ctx, path, target); e != nil {
+			info, e := copyOutputWithInfo(ctx, path, target)
+			if e != nil {
 				return e
 			}
+			created = append(created, createdEntry{target, info})
+			return nil
 		}
 		info, e := os.Lstat(target)
 		if e != nil {
 			return e
+		}
+		if !os.SameFile(info, info) {
+			return &CleanupError{Path: target, Err: errors.New("cannot determine output directory identity")}
 		}
 		created = append(created, createdEntry{target, info})
 		return nil

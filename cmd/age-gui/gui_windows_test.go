@@ -20,6 +20,29 @@ import (
 const guiTestRecipient = "age1xmwwc06ly3ee5rytxm9mflaz2u56jjj36s0mypdrwsvlul66mv4q47ryef"
 const guiTestIdentity = "AGE-SECRET-KEY-1EGTZVFFV20835NWYV6270LXYVK2VKNX2MMDKWYKLMGR48UAWX40Q2P2LM0\n"
 
+// Wait for the application's completion dialog, not merely for the output
+// name, which becomes visible while a file is still being copied.
+func waitForResultDialog(t *testing.T, pid int) {
+	t.Helper()
+	user32 := windows.NewLazySystemDLL("user32.dll")
+	findWindow := user32.NewProc("FindWindowW")
+	getPID := user32.NewProc("GetWindowThreadProcessId")
+	title, _ := windows.UTF16PtrFromString("処理結果")
+	deadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(deadline) {
+		h, _, _ := findWindow.Call(0, uintptr(unsafe.Pointer(title)))
+		var actual uint32
+		if h != 0 {
+			getPID.Call(h, uintptr(unsafe.Pointer(&actual)))
+		}
+		if actual == uint32(pid) {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	t.Fatal("result dialog did not appear")
+}
+
 func TestExplorerOneClickEncryption(t *testing.T) {
 	app := os.Getenv("AGE_GUI_TEST_GUI")
 	age := os.Getenv("AGE_GUI_TEST_AGE")
@@ -44,16 +67,7 @@ func TestExplorerOneClickEncryption(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
 	output := input + ".age"
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		if _, err := os.Stat(output); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("GUI did not create encrypted output")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	waitForResultDialog(t, cmd.Process.Pid)
 	if _, err := os.Stat(input); err != nil {
 		t.Fatalf("default action removed the source: %v", err)
 	}
@@ -90,17 +104,8 @@ func TestExplorerMultipleFiles(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
-	deadline := time.Now().Add(30 * time.Second)
+	waitForResultDialog(t, cmd.Process.Pid)
 	for _, input := range inputs {
-		for {
-			if _, err := os.Stat(input + ".age"); err == nil {
-				break
-			}
-			if time.Now().After(deadline) {
-				t.Fatalf("GUI did not encrypt %s", input)
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
 		if _, err := os.Stat(input); err != nil {
 			t.Fatalf("source was removed: %v", err)
 		}
@@ -213,16 +218,7 @@ func runExplorerDecryption(t *testing.T, direct bool) {
 		t.Fatal("could not populate identity input")
 	}
 	user32.NewProc("PostMessageW").Call(submit, 0x00f5, 0, 0) // BM_CLICK
-	deadline = time.Now().Add(30 * time.Second)
-	for {
-		if _, err := os.Stat(restored); err == nil {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("GUI did not create decrypted output")
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
+	waitForResultDialog(t, cmd.Process.Pid)
 	got, err := os.ReadFile(restored)
 	if err != nil || string(got) != string(contents) {
 		t.Fatalf("restored content %q: %v", got, err)

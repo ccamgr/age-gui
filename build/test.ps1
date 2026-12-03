@@ -17,6 +17,8 @@ try {
     $env:AGE_GUI_TEST_AGE = Join-Path $output 'age.exe'
     & go test ./...
     if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+    & go vet ./...
+    if ($LASTEXITCODE -ne 0) { throw 'Go static analysis failed' }
     $env:AGE_GUI_TEST_GUI = Join-Path $output 'age-gui.exe'
     & go build -buildvcs=false -ldflags '-H=windowsgui' -o $env:AGE_GUI_TEST_GUI ./cmd/age-gui
     if ($LASTEXITCODE -ne 0) { throw 'GUI test executable build failed' }

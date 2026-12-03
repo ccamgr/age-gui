@@ -90,12 +90,13 @@ func main() {
 		return
 	}
 	var cancel context.CancelFunc
+	var preparing bool
 	setPaths := func(p []string) {
 		paths = append([]string(nil), p...)
 		_ = targets.SetText(strings.Join(paths, "\r\n"))
 	}
 	start := func(operation job.Operation, explorer bool) {
-		if cancel != nil {
+		if cancel != nil || preparing {
 			walk.MsgBox(window, "処理中", "処理の完了をお待ちください。", walk.MsgBoxIconInformation)
 			return
 		}
@@ -103,7 +104,17 @@ func main() {
 			walk.MsgBox(window, "対象の選択", "ファイルを選択してください。", walk.MsgBoxIconInformation)
 			return
 		}
-		for _, path := range paths {
+		// Freeze the whole request before any modal dialog can process another launch.
+		preparing = true
+		defer func() { preparing = false }()
+		selectedPaths := append([]string(nil), paths...)
+		archiveSelected, destination := archiveMode.Checked(), outputDir.Text()
+		if explorer {
+			destination = ""
+		}
+		deleteRequested := (operation == job.Encrypt && deleteAfterEncrypt.Checked()) || (operation == job.Decrypt && deleteAfterDecrypt.Checked())
+		permanent := permanentDelete.Checked()
+		for _, path := range selectedPaths {
 			info, err := os.Stat(path)
 			if err == nil && info.IsDir() {
 				if walk.MsgBox(window, "フォルダの処理", "選択したフォルダ内のファイルを再帰的に処理します。続行しますか？", walk.MsgBoxYesNo|walk.MsgBoxIconQuestion) != walk.DlgCmdYes {
@@ -144,13 +155,6 @@ func main() {
 			return
 		}
 		ctx, stop := context.WithCancel(context.Background())
-		selectedPaths := append([]string(nil), paths...)
-		archiveSelected, destination := archiveMode.Checked(), outputDir.Text()
-		if explorer {
-			destination = ""
-		}
-		deleteRequested := (operation == job.Encrypt && deleteAfterEncrypt.Checked()) || (operation == job.Decrypt && deleteAfterDecrypt.Checked())
-		permanent := permanentDelete.Checked()
 		cancel = stop
 		_ = status.SetText("対象を確認しています…")
 		_ = details.SetText("")
@@ -230,47 +234,7 @@ func main() {
 				window.Synchronize(func() { _ = status.SetText(message) })
 			})
 			clear(identity)
-			var deletionMessages []string
-			deletionFailed := false
-			if deleteRequested {
-				var candidates []job.Result
-				for _, r := range results {
-					if r.Status == job.Succeeded && r.SourceInfo != nil {
-						candidates = append(candidates, r)
-					} else if r.Status == job.Succeeded && r.Item.Archive && operation == job.Encrypt {
-						for _, source := range r.ArchiveSources {
-							candidates = append(candidates, job.Result{Item: job.Item{Input: source.Path}, Status: job.Succeeded, SourceInfo: source.Info})
-						}
-						if len(r.ArchiveSources) == 0 {
-							deletionMessages = append(deletionMessages, "削除するファイルはありません："+r.Item.Input)
-						}
-					} else if r.Status == job.Succeeded {
-						deletionFailed = true
-						deletionMessages = append(deletionMessages, "削除対象外（通常ファイルとして確認できません）："+r.Item.Input)
-					}
-				}
-				for _, r := range candidates {
-					if ctx.Err() != nil {
-						deletionFailed = true
-						deletionMessages = append(deletionMessages, "削除を中止："+r.Item.Input)
-						continue
-					}
-					var removeErr error
-					if permanent {
-						removeErr = job.DeletePermanent(r)
-					} else {
-						removeErr = job.MoveToRecycle(r)
-					}
-					if removeErr != nil {
-						deletionFailed = true
-						deletionMessages = append(deletionMessages, "削除失敗（"+job.Diagnostic(removeErr)+"）："+r.Item.Input)
-					} else if permanent {
-						deletionMessages = append(deletionMessages, "完全削除："+r.Item.Input)
-					} else {
-						deletionMessages = append(deletionMessages, "ごみ箱へ移動："+r.Item.Input)
-					}
-				}
-			}
+			deletionMessages, deletionFailed := deleteSuccessful(ctx, results, operation, deleteRequested, permanent)
 			var ok, failed, skipped, cancelled, pending int
 			var lines []string
 			if planningError != "" {
@@ -409,7 +373,7 @@ func main() {
 		return
 	}
 	window.Closing().Attach(func(canceled *bool, reason walk.CloseReason) {
-		if cancel != nil || menuBusy {
+		if cancel != nil || menuBusy || preparing {
 			*canceled = true
 			walk.MsgBox(window, "処理中", "キャンセルして処理の終了を待ってください。", walk.MsgBoxIconInformation)
 		}
@@ -439,7 +403,7 @@ func main() {
 				window.SetFocus()
 				return
 			}
-			if cancel != nil || menuBusy {
+			if cancel != nil || menuBusy || preparing {
 				walk.MsgBox(nil, "処理中", "処理の完了後にもう一度実行してください。", walk.MsgBoxIconWarning)
 				return
 			}

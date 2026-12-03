@@ -63,3 +63,25 @@ func TestCopyDirectoryNoOverwrite(t *testing.T) {
 		t.Fatalf("existing directory: %v", err)
 	}
 }
+
+func TestCleanupPreservesEditedOutput(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "source"), filepath.Join(dir, "result")
+	if err := os.WriteFile(src, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	info, err := copyOutputWithInfo(context.Background(), src, dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, []byte("user-edited-data"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := removeCreatedFile(dst, info); err == nil {
+		t.Fatal("cleanup deleted an edited file")
+	}
+	got, err := os.ReadFile(dst)
+	if err != nil || string(got) != "user-edited-data" {
+		t.Fatalf("edited content lost: %q, %v", got, err)
+	}
+}
