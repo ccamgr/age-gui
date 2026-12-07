@@ -78,6 +78,7 @@ func main() {
 	var deleteAfterEncrypt, deleteAfterDecrypt, permanentDelete *walk.CheckBox
 	var outputDir *walk.LineEdit
 	var status *walk.Label
+	var deletionStatus *walk.Label
 	var deleteModeHint *walk.Label
 	var paths []string
 	interactive := !explorerLaunch
@@ -96,27 +97,7 @@ func main() {
 		paths = append([]string(nil), p...)
 		_ = targets.SetModel(paths)
 	}
-	addPaths := func(p []string) {
-		combined := append([]string(nil), paths...)
-		seen := make(map[string]bool, len(combined))
-		for _, path := range combined {
-			if absolute, err := filepath.Abs(path); err == nil {
-				seen[strings.ToLower(filepath.Clean(absolute))] = true
-			}
-		}
-		for _, path := range p {
-			absolute, err := filepath.Abs(path)
-			if err != nil {
-				continue
-			}
-			key := strings.ToLower(filepath.Clean(absolute))
-			if !seen[key] {
-				seen[key] = true
-				combined = append(combined, absolute)
-			}
-		}
-		setPaths(combined)
-	}
+	addPaths := func(p []string) { setPaths(mergeTargetPaths(paths, p)) }
 	start := func(operation job.Operation, explorer bool) {
 		if cancel != nil || preparing {
 			walk.MsgBox(window, "処理中", "処理の完了をお待ちください。", walk.MsgBoxIconInformation)
@@ -179,6 +160,7 @@ func main() {
 		ctx, stop := context.WithCancel(context.Background())
 		cancel = stop
 		_ = status.SetText("対象を確認しています…")
+		_ = deletionStatus.SetText("")
 		_ = details.SetText("")
 		go func() {
 			var items []job.Item
@@ -289,7 +271,7 @@ func main() {
 				cancel = nil
 				summary := fmt.Sprintf("処理：成功 %d、失敗 %d、スキップ %d、中止 %d、未処理 %d", ok, failed, skipped, cancelled, pending)
 				if deleteRequested {
-					summary += fmt.Sprintf(" / 元ファイルの削除：成功 %d、失敗・中止 %d", deletionSucceeded, deletionFailed)
+					_ = deletionStatus.SetText(fmt.Sprintf("元ファイルの削除：成功 %d、失敗・中止 %d", deletionSucceeded, deletionFailed))
 				}
 				_ = status.SetText(summary)
 				_ = details.SetText(strings.Join(lines, "\r\n"))
@@ -298,7 +280,11 @@ func main() {
 					if failed > 0 || skipped > 0 || cancelled > 0 || pending > 0 || planningError != "" || deletionFailed > 0 {
 						icon = walk.MsgBoxIconWarning
 					}
-					walk.MsgBox(nil, "処理結果", status.Text()+"\n\n"+strings.Join(lines, "\n"), icon)
+					resultSummary := status.Text()
+					if deleteRequested {
+						resultSummary += "\n" + deletionStatus.Text()
+					}
+					walk.MsgBox(nil, "処理結果", resultSummary+"\n\n"+strings.Join(lines, "\n"), icon)
 					if !interactive {
 						window.Close()
 					}
@@ -339,20 +325,38 @@ func main() {
 	}
 	mainWindow := MainWindow{
 		AssignTo: &window, Title: "age GUI", Visible: false, MinSize: Size{Width: 450, Height: 300}, Size: Size{Width: 550, Height: 580}, Layout: VBox{},
-		OnDropFiles: func(files []string) { addPaths(files) },
-		Children: []Widget{
-			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
-				PushButton{Text: "アプリについて", OnClicked: func() {
+		MenuItems: []MenuItem{
+			Menu{Text: "設定", Items: []MenuItem{
+				Action{Text: "公開鍵の管理", OnTriggered: func() { manageRecipients(window) }},
+				Action{Text: "右クリックメニューを登録", OnTriggered: func() { menuOperation(true) }},
+				Action{Text: "右クリックメニューを解除", OnTriggered: func() { menuOperation(false) }},
+			}},
+			Menu{Text: "ヘルプ", Items: []MenuItem{
+				Action{Text: "アプリについて", OnTriggered: func() {
 					walk.MsgBox(window, "age GUI", "同梱 age："+ageVersion+"\nライセンスはインストール先の licenses フォルダにあります。", walk.MsgBoxIconInformation)
 				}},
-				PushButton{Text: "公開鍵の管理", OnClicked: func() { manageRecipients(window) }},
-				PushButton{Text: "メニューを登録", OnClicked: func() { menuOperation(true) }},
-				PushButton{Text: "メニューを解除", OnClicked: func() { menuOperation(false) }},
 			}},
-			Label{Text: "ファイルまたはフォルダを選択、またはここにドロップしてください。"},
+		},
+		OnDropFiles: func(files []string) { addPaths(files) },
+		Children: []Widget{
+			Label{Text: "対象ファイル・フォルダ（ドロップして追加できます）"},
 			ListBox{AssignTo: &targets},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
-				PushButton{Text: "選択した対象を削除", OnClicked: func() {
+				PushButton{Text: "ファイルを追加", OnClicked: func() {
+					dlg := new(walk.FileDialog)
+					dlg.Title = "処理するファイル"
+					if ok, err := dlg.ShowOpenMultiple(window); err == nil && ok {
+						addPaths(dlg.FilePaths)
+					}
+				}},
+				PushButton{Text: "フォルダを追加", OnClicked: func() {
+					dlg := new(walk.FileDialog)
+					dlg.Title = "処理するフォルダ"
+					if ok, err := dlg.ShowBrowseFolder(window); err == nil && ok {
+						addPaths([]string{dlg.FilePath})
+					}
+				}},
+				PushButton{Text: "選択を削除", OnClicked: func() {
 					i := targets.CurrentIndex()
 					if i >= 0 && i < len(paths) {
 						setPaths(append(append([]string(nil), paths[:i]...), paths[i+1:]...))
@@ -378,20 +382,6 @@ func main() {
 				PushButton{Text: "元の場所", OnClicked: func() { _ = outputDir.SetText("") }},
 			}},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
-				PushButton{Text: "ファイルを選択", OnClicked: func() {
-					dlg := new(walk.FileDialog)
-					dlg.Title = "処理するファイル"
-					if ok, err := dlg.ShowOpenMultiple(window); err == nil && ok {
-						addPaths(dlg.FilePaths)
-					}
-				}},
-				PushButton{Text: "フォルダを選択", OnClicked: func() {
-					dlg := new(walk.FileDialog)
-					dlg.Title = "処理するフォルダ"
-					if ok, err := dlg.ShowBrowseFolder(window); err == nil && ok {
-						addPaths([]string{dlg.FilePath})
-					}
-				}},
 				PushButton{Text: "暗号化", OnClicked: func() { start(job.Encrypt, false) }},
 				PushButton{Text: "復号", OnClicked: func() { start(job.Decrypt, false) }},
 				PushButton{Text: "キャンセル", OnClicked: func() {
@@ -401,6 +391,7 @@ func main() {
 				}},
 			}},
 			Label{AssignTo: &status, Text: "準備完了"},
+			Label{AssignTo: &deletionStatus, Text: ""},
 			TextEdit{AssignTo: &details, ReadOnly: true},
 		},
 	}

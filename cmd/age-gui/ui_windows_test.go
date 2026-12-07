@@ -24,3 +24,11 @@ func TestDeletionSummaryCountsUnverifiableSource(t *testing.T) {
 		t.Fatalf("unexpected deletion summary: %d %d %v", ok, failed, messages)
 	}
 }
+
+func TestMergeTargetsKeepsAndDeduplicates(t *testing.T) {
+	first := `C:\Docs\one.txt`
+	got := mergeTargetPaths([]string{first}, []string{`c:\docs\ONE.txt`, `C:\Docs\folder`})
+	if len(got) != 2 || got[0] != first || got[1] != `C:\Docs\folder` {
+		t.Fatalf("unexpected target list: %v", got)
+	}
+}
