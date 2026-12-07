@@ -14,6 +14,7 @@ import (
 // own atomic no-overwrite check to catch concurrent changes.
 func resolveConflicts(owner walk.Form, items []job.Item) bool {
 	reserved := make(map[string]bool)
+	skipAll := false
 	for i := range items {
 		for {
 			name := strings.ToLower(filepath.Clean(items[i].Output))
@@ -25,9 +26,15 @@ func resolveConflicts(owner walk.Form, items []job.Item) bool {
 			if err != nil && !os.IsNotExist(err) {
 				break
 			} // The worker reports the error.
-			choice := conflictDialog(owner, items[i].Output)
+			choice := 4
+			if !skipAll {
+				choice = conflictDialog(owner, items[i].Output)
+			}
 			switch choice {
 			case 1:
+				items[i].Skip = true
+			case 4:
+				skipAll = true
 				items[i].Skip = true
 			case 2:
 				dlg := new(walk.FileDialog)
@@ -56,6 +63,7 @@ func conflictDialog(owner walk.Form, path string) int {
 		LineEdit{Text: path, ReadOnly: true},
 		Composite{Layout: HBox{}, Children: []Widget{
 			PushButton{Text: "スキップ", OnClicked: func() { choice = 1; dlg.Accept() }},
+			PushButton{Text: "残りもスキップ", OnClicked: func() { choice = 4; dlg.Accept() }},
 			PushButton{Text: "別名を指定", OnClicked: func() { choice = 2; dlg.Accept() }},
 			PushButton{Text: "処理を中止", OnClicked: func() { dlg.Cancel() }},
 		}},

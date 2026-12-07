@@ -2,9 +2,22 @@ package main
 
 import (
 	"age-gui/internal/config"
+	"crypto/sha256"
+	"fmt"
 	"github.com/lxn/walk"
 	. "github.com/lxn/walk/declarative"
+	"strings"
 )
+
+// recipientLabel distinguishes similarly named recipients without exposing secrets.
+func recipientLabel(r config.Recipient) string {
+	sum := sha256.Sum256([]byte(r.Key))
+	label := fmt.Sprintf("%s  [%x]", r.Name, sum[:6])
+	if description := strings.TrimSpace(r.Description); description != "" {
+		label += " — " + description
+	}
+	return label
+}
 
 func selectRecipients(owner walk.Form, settings config.Settings) ([]string, bool) {
 	var dialog *walk.Dialog
@@ -12,14 +25,14 @@ func selectRecipients(owner walk.Form, settings config.Settings) ([]string, bool
 	var keys []string
 	var selection []string
 	accepted := false
-	widgets := []Widget{Label{Text: "この暗号化で使用する公開鍵を選択してください。"}}
+	widgets := []Widget{Label{Text: "この暗号化で使用する公開鍵を選択してください。（[] 内は鍵の識別子）"}}
 	for _, recipient := range settings.Recipients {
 		if !recipient.Enabled {
 			continue
 		}
 		checkbox := new(*walk.CheckBox)
 		boxes = append(boxes, checkbox)
-		widgets = append(widgets, CheckBox{AssignTo: checkbox, Text: recipient.Name, Checked: recipient.Default})
+		widgets = append(widgets, CheckBox{AssignTo: checkbox, Text: recipientLabel(recipient), Checked: recipient.Default})
 		keys = append(keys, recipient.Key)
 	}
 	if len(keys) == 0 {

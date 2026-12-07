@@ -32,3 +32,18 @@ jobs:
           $target = Join-Path $env:RUNNER_TEMP 'age-gui-test'
           $verifier = Join-Path (go env GOPATH) 'bin\sigsum-verify.exe'
           ./build/test.ps1 -OutputDirectory $target -SigsumVerifier $verifier
+      - name: Capture the application window
+        id: capture_ui
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:RUNNER_TEMP 'age-gui-test\age-gui.exe'
+          $screenshot = Join-Path $env:RUNNER_TEMP 'age-gui-window.png'
+          ./build/capture-ui.ps1 -Executable $app -OutputFile $screenshot
+      - name: Upload application screenshot
+        if: steps.capture_ui.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-ui-screenshot
+          path: ${{ runner.temp }}\age-gui-window.png
+          if-no-files-found: error

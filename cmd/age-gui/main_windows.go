@@ -72,12 +72,13 @@ func main() {
 	}
 
 	var window *walk.MainWindow
-	var targets *walk.TextEdit
+	var targets *walk.ListBox
 	var details *walk.TextEdit
 	var archiveMode *walk.CheckBox
 	var deleteAfterEncrypt, deleteAfterDecrypt, permanentDelete *walk.CheckBox
 	var outputDir *walk.LineEdit
 	var status *walk.Label
+	var deleteModeHint *walk.Label
 	var paths []string
 	interactive := !explorerLaunch
 	settingsPath, settingsErr := config.Path()
@@ -93,7 +94,28 @@ func main() {
 	var preparing bool
 	setPaths := func(p []string) {
 		paths = append([]string(nil), p...)
-		_ = targets.SetText(strings.Join(paths, "\r\n"))
+		_ = targets.SetModel(paths)
+	}
+	addPaths := func(p []string) {
+		combined := append([]string(nil), paths...)
+		seen := make(map[string]bool, len(combined))
+		for _, path := range combined {
+			if absolute, err := filepath.Abs(path); err == nil {
+				seen[strings.ToLower(filepath.Clean(absolute))] = true
+			}
+		}
+		for _, path := range p {
+			absolute, err := filepath.Abs(path)
+			if err != nil {
+				continue
+			}
+			key := strings.ToLower(filepath.Clean(absolute))
+			if !seen[key] {
+				seen[key] = true
+				combined = append(combined, absolute)
+			}
+		}
+		setPaths(combined)
 	}
 	start := func(operation job.Operation, explorer bool) {
 		if cancel != nil || preparing {
@@ -234,7 +256,7 @@ func main() {
 				window.Synchronize(func() { _ = status.SetText(message) })
 			})
 			clear(identity)
-			deletionMessages, deletionFailed := deleteSuccessful(ctx, results, operation, deleteRequested, permanent)
+			deletionMessages, deletionSucceeded, deletionFailed := deleteSuccessful(ctx, results, operation, deleteRequested, permanent)
 			var ok, failed, skipped, cancelled, pending int
 			var lines []string
 			if planningError != "" {
@@ -265,11 +287,15 @@ func main() {
 			window.Synchronize(func() {
 				stop()
 				cancel = nil
-				_ = status.SetText(fmt.Sprintf("成功 %d、失敗 %d、スキップ %d、中止 %d、未処理 %d", ok, failed, skipped, cancelled, pending))
+				summary := fmt.Sprintf("処理：成功 %d、失敗 %d、スキップ %d、中止 %d、未処理 %d", ok, failed, skipped, cancelled, pending)
+				if deleteRequested {
+					summary += fmt.Sprintf(" / 元ファイルの削除：成功 %d、失敗・中止 %d", deletionSucceeded, deletionFailed)
+				}
+				_ = status.SetText(summary)
 				_ = details.SetText(strings.Join(lines, "\r\n"))
 				if explorer {
 					icon := walk.MsgBoxIconInformation
-					if failed > 0 || skipped > 0 || cancelled > 0 || pending > 0 || planningError != "" || deletionFailed {
+					if failed > 0 || skipped > 0 || cancelled > 0 || pending > 0 || planningError != "" || deletionFailed > 0 {
 						icon = walk.MsgBoxIconWarning
 					}
 					walk.MsgBox(nil, "処理結果", status.Text()+"\n\n"+strings.Join(lines, "\n"), icon)
@@ -313,7 +339,7 @@ func main() {
 	}
 	mainWindow := MainWindow{
 		AssignTo: &window, Title: "age GUI", Visible: false, MinSize: Size{Width: 450, Height: 300}, Size: Size{Width: 550, Height: 580}, Layout: VBox{},
-		OnDropFiles: func(files []string) { setPaths(files) },
+		OnDropFiles: func(files []string) { addPaths(files) },
 		Children: []Widget{
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
 				PushButton{Text: "アプリについて", OnClicked: func() {
@@ -324,11 +350,21 @@ func main() {
 				PushButton{Text: "メニューを解除", OnClicked: func() { menuOperation(false) }},
 			}},
 			Label{Text: "ファイルまたはフォルダを選択、またはここにドロップしてください。"},
-			TextEdit{AssignTo: &targets, ReadOnly: true},
+			ListBox{AssignTo: &targets},
+			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
+				PushButton{Text: "選択した対象を削除", OnClicked: func() {
+					i := targets.CurrentIndex()
+					if i >= 0 && i < len(paths) {
+						setPaths(append(append([]string(nil), paths[:i]...), paths[i+1:]...))
+					}
+				}},
+				PushButton{Text: "すべてクリア", OnClicked: func() { setPaths(nil) }},
+			}},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &archiveMode, Text: "フォルダを tar.age にする／tar.age を展開"}, HSpacer{}}},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &deleteAfterEncrypt, Text: "暗号化後に元ファイルを削除"}, HSpacer{}}},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &deleteAfterDecrypt, Text: "復号後に元ファイルを削除"}, HSpacer{}}},
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{CheckBox{AssignTo: &permanentDelete, Text: "ごみ箱を使わず完全削除する"}, HSpacer{}}},
+			Label{AssignTo: &deleteModeHint, Text: "削除設定は保存され、右クリックにも適用されます。"},
 			Label{Text: "出力先（空欄の場合は元と同じ場所）"},
 			Composite{Layout: HBox{}, Children: []Widget{
 				LineEdit{AssignTo: &outputDir, ReadOnly: true},
@@ -344,16 +380,16 @@ func main() {
 			Composite{Layout: HBox{MarginsZero: true}, Children: []Widget{
 				PushButton{Text: "ファイルを選択", OnClicked: func() {
 					dlg := new(walk.FileDialog)
-					dlg.Title = "暗号化するファイル"
+					dlg.Title = "処理するファイル"
 					if ok, err := dlg.ShowOpenMultiple(window); err == nil && ok {
-						setPaths(dlg.FilePaths)
+						addPaths(dlg.FilePaths)
 					}
 				}},
 				PushButton{Text: "フォルダを選択", OnClicked: func() {
 					dlg := new(walk.FileDialog)
 					dlg.Title = "処理するフォルダ"
 					if ok, err := dlg.ShowBrowseFolder(window); err == nil && ok {
-						setPaths([]string{dlg.FilePath})
+						addPaths([]string{dlg.FilePath})
 					}
 				}},
 				PushButton{Text: "暗号化", OnClicked: func() { start(job.Encrypt, false) }},
@@ -391,6 +427,17 @@ func main() {
 		if err != nil {
 			walk.MsgBox(window, "設定", "オプションを保存できません。", walk.MsgBoxIconError)
 		}
+	}
+	updateDeleteHint := func() {
+		message := "削除設定は保存され、右クリックにも適用されます。"
+		if permanentDelete.Checked() && (deleteAfterEncrypt.Checked() || deleteAfterDecrypt.Checked()) {
+			message = "完全削除が有効です。この設定は右クリックにも適用されます。"
+		}
+		_ = deleteModeHint.SetText(message)
+	}
+	updateDeleteHint()
+	for _, box := range []*walk.CheckBox{deleteAfterEncrypt, deleteAfterDecrypt, permanentDelete} {
+		box.CheckedChanged().Attach(updateDeleteHint)
 	}
 	for _, box := range []*walk.CheckBox{archiveMode, deleteAfterEncrypt, deleteAfterDecrypt, permanentDelete} {
 		box.CheckedChanged().Attach(saveOptions)

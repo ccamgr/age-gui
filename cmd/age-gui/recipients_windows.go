@@ -32,7 +32,7 @@ func manageRecipients(owner walk.Form) {
 	refresh := func() {
 		labels := make([]string, len(s.Recipients))
 		for i, r := range s.Recipients {
-			labels[i] = r.Name
+			labels[i] = recipientLabel(r)
 			if r.Default {
 				labels[i] += " （既定）"
 			}
@@ -59,6 +59,7 @@ func manageRecipients(owner walk.Form) {
 		dlg.SetEnabled(false)
 		go func() {
 			var err error
+			validationFailed := false
 			if validateKey != "" {
 				var exe string
 				exe, err = os.Executable()
@@ -66,6 +67,7 @@ func manageRecipients(owner walk.Form) {
 					ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 					err = config.CheckRecipient(ctx, filepath.Join(filepath.Dir(exe), "age.exe"), validateKey)
 					cancel()
+					validationFailed = err != nil
 				}
 			}
 			if err == nil {
@@ -76,7 +78,12 @@ func manageRecipients(owner walk.Form) {
 				dlg.SetEnabled(true)
 				_ = loading.SetText("")
 				if err != nil {
-					walk.MsgBox(dlg, "公開鍵", "公開鍵の検証または設定の保存に失敗しました。", walk.MsgBoxIconError)
+					if validationFailed {
+						walk.MsgBox(dlg, "公開鍵", "公開鍵を検証できません。鍵が正しいか確認してください。", walk.MsgBoxIconError)
+						key.SetFocus()
+					} else {
+						walk.MsgBox(dlg, "設定", "公開鍵を保存できません。設定フォルダのアクセス権を確認してください。", walk.MsgBoxIconError)
+					}
 					return
 				}
 				s = candidate
@@ -106,8 +113,30 @@ func manageRecipients(owner walk.Form) {
 		} else {
 			candidate.Recipients[i] = r
 		}
+		if r.Name == "" {
+			walk.MsgBox(dlg, "表示名", "公開鍵の表示名を入力してください。", walk.MsgBoxIconWarning)
+			name.SetFocus()
+			return
+		}
+		if r.Key == "" {
+			walk.MsgBox(dlg, "公開鍵", "公開鍵を入力してください。", walk.MsgBoxIconWarning)
+			key.SetFocus()
+			return
+		}
+		if r.Default && !r.Enabled {
+			walk.MsgBox(dlg, "既定の暗号化先", "無効な公開鍵は既定にできません。「有効」を選択してください。", walk.MsgBoxIconWarning)
+			enabled.SetFocus()
+			return
+		}
+		for j, existing := range s.Recipients {
+			if j != i && existing.Key == r.Key {
+				walk.MsgBox(dlg, "公開鍵", "この公開鍵はすでに登録されています。", walk.MsgBoxIconWarning)
+				key.SetFocus()
+				return
+			}
+		}
 		if err := candidate.Validate(); err != nil {
-			walk.MsgBox(dlg, "公開鍵", "名前、鍵、重複、有効・既定の設定を確認してください。", walk.MsgBoxIconWarning)
+			walk.MsgBox(dlg, "公開鍵", "公開鍵の設定を確認してください。", walk.MsgBoxIconWarning)
 			return
 		}
 		persist(candidate, r.Key, clear)
