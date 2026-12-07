@@ -47,3 +47,4 @@ jobs:
           name: windows-ui-screenshot
           path: ${{ runner.temp }}\age-gui-window.png
           if-no-files-found: error
+          retention-days: 7

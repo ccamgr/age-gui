@@ -99,6 +99,7 @@ jobs:
             ${{ runner.temp }}\age-gui-installer\age-gui-setup.exe
             ${{ runner.temp }}\age-gui-installer\amgr-development.cer
           if-no-files-found: error
+          retention-days: 7
       - name: Add download link to summary
         shell: pwsh
         env:
